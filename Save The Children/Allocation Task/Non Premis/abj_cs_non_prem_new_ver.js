@@ -433,7 +433,7 @@ function (runtime, log, url, currentRecord, currency, record, search, message) {
                 rec.setCurrentSublistValue({ sublistId: 'line', fieldId: 'custcol_stc_percentage_allocation_cam', value: s.prosentText });
                 
                 // Tembak Custom Segments
-                rec.setCurrentSublistValue({ sublistId: 'line', fieldId: 'cseg_stc_sof', value: "615", ignoreFieldChange: true });
+                rec.setCurrentSublistValue({ sublistId: 'line', fieldId: 'cseg_stc_sof', value: "626", ignoreFieldChange: true });
                 if (s.drc) rec.setCurrentSublistValue({ sublistId: 'line', fieldId: 'cseg_stc_drc_segmen', value: s.drc, ignoreFieldChange: true });
                 if (s.dea) rec.setCurrentSublistValue({ sublistId: 'line', fieldId: 'cseg_stc_segmentdea', value: s.dea, ignoreFieldChange: true });
                 

@@ -128,12 +128,10 @@ define(['N/search', 'N/record', 'N/runtime', 'N/log'], (search, record, runtime,
         // =====================================================================
         
         const runHeaderSearch = (searchObj, actualRecordType, headerFieldId, isCustom = false) => {
-            log.debug('isCustom', isCustom)
-            log.debug('headerFieldId', headerFieldId)
             searchObj.run().each(res => {
                 results.push({
                     isCustomRecord: isCustom,
-                    isHeaderUpdate: true,        // Flag fungsi baru
+                    isHeaderUpdate: true,        
                     id: res.id,
                     type: actualRecordType,      // Parameter Record ID sesungguhnya untuk map()
                     headerField: headerFieldId   // Field ID yang akan di update
@@ -371,7 +369,7 @@ define(['N/search', 'N/record', 'N/runtime', 'N/log'], (search, record, runtime,
             ],
             columns: ["internalid"]
         }), 'customrecord_tar', 'custrecord_tar_next_approver', true);
-
+        log.debug('results', results)
         return results;
     };
 
@@ -388,6 +386,7 @@ define(['N/search', 'N/record', 'N/runtime', 'N/log'], (search, record, runtime,
             // LOGIKA BARU: Update Field Level HEADER (nextapprover dsb)
             // =====================================================================
             if (data.isHeaderUpdate) {
+                log.debug('delegationApproval', delegationApproval)
                 const rec = record.load({ type: data.type, id: data.id, isDynamic: true });
                 rec.setValue({ fieldId: data.headerField, value: delegationApproval });
                 rec.save();

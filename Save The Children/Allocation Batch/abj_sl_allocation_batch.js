@@ -29,16 +29,14 @@ function(serverWidget, query, format, record, runtime) {
                     }
 
                     let queryResults = query.runSuiteQL({ query: sql, params: params }).asMappedResults();
-
-                    // LANGKAH 2: Filter manual Source Account & IsInactive menggunakan Record Load
+                    log.debug('queryResults', queryResults.length)
                     if (sourceAccount) {
                         for (let i = 0; i < queryResults.length; i++) {
                             let row = queryResults[i];
                             
-                            // Pengaman Governance Limit (Suitelet max 1000 unit, record.load butuh 10 unit)
-                            if (runtime.getCurrentScript().getRemainingUsage() < 50) {
-                                break; 
-                            }
+                            // if (runtime.getCurrentScript().getRemainingUsage() < 50) {
+                            //     break; 
+                            // }
 
                             try {
                                 let allocRec = record.load({ type: 'allocationschedule', id: row.id });
@@ -74,7 +72,8 @@ function(serverWidget, query, format, record, runtime) {
                             }
                         }
                     }
-
+                    log.debug('resultData', resultData)
+                    log.debug('resultData length', resultData.length)
                     context.response.write(JSON.stringify({ status: 'success', data: resultData }));
                 } catch (e) {
                     context.response.write(JSON.stringify({ status: 'error', message: e.message }));

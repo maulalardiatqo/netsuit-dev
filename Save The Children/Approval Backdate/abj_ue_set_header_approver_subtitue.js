@@ -66,7 +66,6 @@ define(['N/record', 'N/search', 'N/format', 'N/log'], (record, search, format, l
         if (!conf) return;
 
         try {
-            // 1. Ekstraksi semua field yang dibutuhkan untuk divalidasi secara dinamis
             const lookupCols = new Set([conf.dateCol]);
             conf.rules.forEach(rule => {
                 lookupCols.add(rule.target);
@@ -74,7 +73,6 @@ define(['N/record', 'N/search', 'N/format', 'N/log'], (record, search, format, l
                 if (rule.match) Object.keys(rule.match).forEach(f => lookupCols.add(f));
             });
 
-            // Tarik data terbaru paska workflow afterSubmit tereksekusi
             const currentData = search.lookupFields({
                 type: rec.type,
                 id: rec.id,
@@ -85,22 +83,22 @@ define(['N/record', 'N/search', 'N/format', 'N/log'], (record, search, format, l
             if (!tranDateRaw) return;
 
             const tranDate = format.parse({ value: tranDateRaw, type: format.Type.DATE }).getTime();
+            log.debug('tranDate', tranDate)
             const payload = {};
             const empCache = {};
 
             const getVal = (val) => (Array.isArray(val) && val.length > 0) ? val[0].value : val;
+            log.debug('getVal', getVal)
             const isEmpty = (val) => !val || val === '' || (Array.isArray(val) && val.length === 0);
-
+            log.debug('isEmpty', isEmpty)
             // 2. Evaluasi Rules
             conf.rules.forEach(rule => {
                 let isValid = true;
-
-                // Cek apakah target field kosong
                 if (rule.reqEmpty) {
                     isValid = rule.reqEmpty.every(f => isEmpty(currentData[f]));
+                    log.debug('isValid', isValid)
                 }
 
-                // Cek apakah parameter tipe PO/Form sesuai
                 if (isValid && rule.match) {
                     isValid = Object.keys(rule.match).every(f => {
                         const actualVal = getVal(currentData[f]);
@@ -108,18 +106,23 @@ define(['N/record', 'N/search', 'N/format', 'N/log'], (record, search, format, l
                     });
                 }
 
-                // 3. Proses Delegasi jika lolos validasi
                 if (isValid) {
                     const approverId = getVal(currentData[rule.target]);
+                    log.debug('approverId', approverId)
                     if (approverId) {
                         if (empCache[approverId] === undefined) {
                             empCache[approverId] = getDelegation(approverId);
+                            log.debug('empCache', empCache)
                         }
 
                         const delg = empCache[approverId];
+                        log.debug('delg', delg)
                         if (delg && delg.subId && approverId !== delg.subId) {
+                            log.debug('lolos kondisi 1')
                             if (tranDate >= delg.start && tranDate <= delg.end) {
+                                log.debug('lolos kondisi 2')
                                 payload[rule.target] = delg.subId;
+                                log.debug('payload', payload)
                             }
                         }
                     }

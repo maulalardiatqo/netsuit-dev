@@ -135,10 +135,13 @@ define(["N/render", "N/search", "N/record", "N/log", "N/file", "N/http", 'N/conf
                                 fieldId : 'custrecord_tar_passengers_name',
                                 line : j
                             })
-                            var psName
+                            var psName = '';
                             log.debug('psTypeV', psTypeV)
                             if(psTypeV == '1'){
-                                psName = getNameEmp(psNameId)
+                                if(psNameId){
+                                    psName = getNameEmp(psNameId)
+                                }
+                                
                                 log.debug('psName', psName)
                             }else{
                                 psName = recLoad.getSublistValue({

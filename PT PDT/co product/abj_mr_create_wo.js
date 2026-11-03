@@ -707,7 +707,7 @@ define(['N/record', 'N/search', 'N/runtime'],
         return newWoIssue.save();
     };
 
-    const setWocInventoryDetail = (objRecord, itemId) => {
+    const setWocInventoryDetail = (objRecord, itemId, newWoId) => {
         try {
             let qtyString = objRecord.getValue({ fieldId: 'custbody_abj_pdt_qty_per_lot_woc' });
             if (!qtyString) return; 
@@ -741,6 +741,8 @@ define(['N/record', 'N/search', 'N/runtime'],
 
                 let currentPct = pctArr[i] ? pctArr[i].replace('%', '').trim() : '';
                 if (currentPct) invDetail.setCurrentSublistValue({ sublistId: 'inventoryassignment', fieldId: 'custitemnumber_abj_pdt_sn_percent', value: currentPct });
+
+                 if (newWoId) invDetail.setCurrentSublistValue({ sublistId: 'inventoryassignment', fieldId: 'custitemnumber_abj_pdt_link_wo', value: newWoId });
                 
                 let currentBal = balArr[i] || '';
                 if (currentBal) invDetail.setCurrentSublistValue({ sublistId: 'inventoryassignment', fieldId: 'custitemnumber_abj_pdt_sn_balance', value: currentBal });
@@ -807,7 +809,7 @@ define(['N/record', 'N/search', 'N/runtime'],
             newWoc.commitLine({ sublistId: 'operation' });
         }
 
-        setWocInventoryDetail(newWoc, data.item);
+        setWocInventoryDetail(newWoc, data.item, newWoId);
 
         return newWoc.save();
     };

@@ -356,7 +356,7 @@ define(['N/record', 'N/search', 'N/log', 'N/task'], (record, search, log, task) 
         }
     };
 
-    const setWocInventoryDetail = (objRecord, itemId, soLinkedId) => {
+    const setWocInventoryDetail = (objRecord, itemId, soLinkedId, createdFromId) => {
         try {
             log.debug('setWocInventoryDetail triggered');
             let qtyString = objRecord.getValue({ fieldId: 'custbody_abj_pdt_qty_per_lot_woc' });
@@ -575,7 +575,9 @@ define(['N/record', 'N/search', 'N/log', 'N/task'], (record, search, log, task) 
                 if (currentPct) {
                     invDetail.setSublistValue({ sublistId: 'inventoryassignment', fieldId: 'custitemnumber_abj_pdt_sn_percent', line: i, value: currentPct });
                 }
-                
+                if(createdFromId){
+                    invDetail.setSublistValue({ sublistId: 'inventoryassignment', fieldId: 'custitemnumber_abj_pdt_link_wo', line: i, value: createdFromId });
+                }
                 let currentBal = balArr[i] || '';
                 if (currentBal) {
                     invDetail.setSublistValue({ sublistId: 'inventoryassignment', fieldId: 'custitemnumber_abj_pdt_sn_balance', line: i, value: currentBal });
@@ -917,7 +919,7 @@ define(['N/record', 'N/search', 'N/log', 'N/task'], (record, search, log, task) 
                 });
             }
 
-            setWocInventoryDetail(objRecord, headerItem, soLinkedId);
+            setWocInventoryDetail(objRecord, headerItem, soLinkedId, createdFromId);
 
             const savedRecordId = objRecord.save({
                 enableSourcing: false, 
