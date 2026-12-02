@@ -163,6 +163,8 @@ function (runtime, log, url, currentRecord, currency, record, search, message) {
                     ["custbody_sos_journal_type", "anyof", "1"],
                     "AND",
                     ["mainline", "is", "T"],
+                    "AND", 
+                    ["custbody_abj_id_link_reconciliation","anyof","@NONE@"],
                     "AND",
                     ["custbody_abj_date_to_recon", "on", date, date],
                     "AND",

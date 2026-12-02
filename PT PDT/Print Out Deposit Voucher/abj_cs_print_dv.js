@@ -7,7 +7,7 @@ define(['N/url', 'N/currentRecord'], (url, currentRecord) => {
         // Entry point wajib untuk Client Script
     }
 
-    function openPrintJV(paperSize) {
+    function openPrintDV(paperSize) {
         const rec = currentRecord.get();
         const id = rec.id;
 
@@ -28,17 +28,17 @@ define(['N/url', 'N/currentRecord'], (url, currentRecord) => {
         }
     }
 
-    function printJVA4() {
-        openPrintJV('A4');
+    function printDVA4() {
+        openPrintDV('A4');
     }
 
-    function printJVA5() {
-        openPrintJV('A5');
+    function printDVA5() {
+        openPrintDV('A5');
     }
 
     return {
         pageInit: pageInit,
-        printJVA4: printJVA4,
-        printJVA5: printJVA5
+        printDVA4: printDVA4,
+        printDVA5: printDVA5
     };
 });

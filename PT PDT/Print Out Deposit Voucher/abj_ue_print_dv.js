@@ -10,17 +10,17 @@ define(["N/runtime", "N/log"], (runtime, log) => {
 
             form.addButton({
                 id: 'custpage_button_print_jv_a4',
-                label: 'Print JV A4',
-                functionName: 'printJVA4()'
+                label: 'Print Deposit Voucher A4',
+                functionName: 'printDVA4()'
             });
 
             form.addButton({
                 id: 'custpage_button_print_jv_a5',
-                label: 'Print JV A5',
-                functionName: 'printJVA5()'
+                label: 'Print Deposit Voucher A5',
+                functionName: 'printDVA5()'
             });
 
-            form.clientScriptModulePath = 'SuiteScripts/abj_cs_jev.js';
+            form.clientScriptModulePath = 'SuiteScripts/abj_cs_print_dv.js';
         }
     }
 

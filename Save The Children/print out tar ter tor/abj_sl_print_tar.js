@@ -10,9 +10,9 @@ define(["N/render", "N/search", "N/record", "N/log", "N/file", "N/http", 'N/conf
             var searchSvp = search.lookupFields({
                 type: "employee",
                 id: id,
-                columns: ["firstname"],
+                columns: ["firstname", "middlename", "lastname"],
             });
-            empName = searchSvp.firstname;
+            empName = searchSvp.firstname + searchSvp.middlename + searchSvp.lastname;
             return empName
         }
         function escapeXmlSymbols(input) {
@@ -94,7 +94,6 @@ define(["N/render", "N/search", "N/record", "N/log", "N/file", "N/http", 'N/conf
                     var tarStatus = recLoad.getValue('custrecord_tar_status');
                     
                     var approveSupervisiorBy = recLoad.getText('custrecord_tar_next_approver');
-                    log.debug('approveSupervisiorBy', approveSupervisiorBy)
                     var lastApproveManager = recLoad.getText('custrecord_tar_last_apprv_mngr');
                     if(lastApproveManager){
                         var formattedDate = format.format({
