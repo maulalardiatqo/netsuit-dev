@@ -4,782 +4,637 @@
  * @NModuleScope SameAccount
  */
 
-define(["N/runtime", "N/log", "N/url", "N/currentRecord", "N/currency", "N/record", "N/search", "N/ui/message"], function (runtime, log, url, currentRecord, currency, record, search, message) {
-    var records = currentRecord.get();
+define(["N/runtime", "N/log", "N/url", "N/currentRecord", "N/currency", "N/record", "N/search", "N/ui/message"], 
+function (runtime, log, url, currentRecord, currency, record, search, message) {
     
-    function pageInit(context) {
-        log.debug('init masuk');
-    }
-    function fieldChanged(context) {
-        var records = context.currentRecord;
-        var amountAllocated = records.getValue('custbody_abj_amount_to_allocate');
-        var cForm = records.getValue('customform');
-        var journalType = records.getValue('custbody_stc_journal_type');
-        if (cForm == 141) {
-            var fieldName = context.fieldId;
-            var sublistFieldName = context.sublistId;
-            if(fieldName == 'custbody_abj_destination_account'){
-                var periodId = records.getValue('postingperiod');
-                var accountId = records.getValue('custbody_abj_destination_account');
-                console.log('accountId', accountId)
-                console.log('periodId', periodId)
-                var totalAmt = 0
-                var searchAmt = search.load({
-                    id: 'customsearch_abj_premise_allocate_amou_3'
-                });
+    var processMsg;
+    function toggleButtonVisibility(context) {
+        console.log('field trigger button')
+        var currentRecord = context.currentRecord;
+        var isNoBudgetCheck = currentRecord.getValue({ fieldId: 'custbody_abj_stc_no_budget_cam_check' });
+        var lineCount = currentRecord.getLineCount({ sublistId: 'line' });
 
-                var filters = searchAmt.filters;
-                filters.push(search.createFilter({
-                    name: 'postingperiod',
-                    operator: search.Operator.IS,
-                    values: periodId
-                }));
-                filters.push(search.createFilter({
-                    name: 'custrecord_stc_account_cam_mapping',
-                    join: 'account',
-                    operator: search.Operator.ANYOF,
-                    values: accountId
-                }));
-                searchAmt.filters = filters;
-
-               var resultSet = searchAmt.run().getRange({ start: 0, end: 100 });
-
-                for (var i = 0; i < resultSet.length; i++) {
-                    var amount = resultSet[i].getValue({
-                        name: 'amount',
-                        summary: 'SUM'
-                    }) || 0;
-
-                    totalAmt += Number(amount);
-                }
-                console.log('totalAmt', totalAmt)
-                records.setValue({
-                    fieldId : 'custbody_abj_amount_to_allocate',
-                    value : totalAmt
-                })
-
+        var btn = document.getElementById('custpage_btn_validate_budget');
+        
+        if (btn) {
+            if (isNoBudgetCheck === true && lineCount > 0) {
+                btn.style.display = ''; 
+            } else {
+                btn.style.display = 'none'; 
             }
         }
     }
-    var processMsg;  
+    function pageInit(context) {
+        toggleButtonVisibility(context);
+    }
+
+    function fieldChanged(context) {
+        var rec = context.currentRecord;
+        var amountAllocated = rec.getValue('custbody_abj_amount_to_allocate');
+        var cForm = rec.getValue('customform');
+        if (cForm == 141 && context.fieldId === 'custbody_abj_stc_no_budget_cam_check') {
+            toggleButtonVisibility(context);
+        }
+        if (cForm == 141 && context.fieldId == 'custbody_abj_destination_account') {
+            var periodId = rec.getValue('postingperiod');
+            var accountId = rec.getValue('custbody_abj_destination_account');
+            var totalAmt = 0;
+            
+            var searchAmt = search.load({ id: 'customsearch_abj_premise_allocate_amou_3' });
+            var filters = searchAmt.filters;
+            filters.push(search.createFilter({ name: 'postingperiod', operator: search.Operator.IS, values: periodId }));
+            filters.push(search.createFilter({ name: 'custrecord_stc_account_cam_mapping', join: 'account', operator: search.Operator.ANYOF, values: accountId }));
+            searchAmt.filters = filters;
+
+            searchAmt.run().each(function(result) {
+                totalAmt += Number(result.getValue({ name: 'amount', summary: 'SUM' }) || 0);
+                return true;
+            });
+
+            rec.setValue({ fieldId: 'custbody_abj_amount_to_allocate', value: totalAmt });
+        }
+
+        if (cForm == 141 && context.sublistId == 'line' && context.fieldId == 'custcol_tar_percentage') {
+            var percentage = rec.getCurrentSublistValue({ sublistId: 'line', fieldId: 'custcol_tar_percentage' });
+            if (percentage) {
+                var cekMemo = rec.getCurrentSublistValue({ sublistId: 'line', fieldId: 'memo' });
+                rec.setCurrentSublistValue({ sublistId: 'line', fieldId: 'memo', value: cekMemo + ' ' + percentage + '%' });
+                var newAmount = Number(amountAllocated) * (Number(percentage) / 100);
+                rec.setCurrentSublistValue({ sublistId: 'line', fieldId: 'debit', value: newAmount });
+            }
+        }
+    }
 
     function onClickGenerate() {
         var rec = currentRecord.get();
-
         var btn = document.getElementById('custpage_btn_generate_sof');
-        if (btn) {
-            btn.disabled = true;
-            btn.style.opacity = "0.6";
-            btn.style.cursor = "not-allowed";
-        }
+        if (btn) { btn.disabled = true; btn.style.opacity = "0.6"; }
 
         processMsg = message.create({
             title: "Processing",
-            message: "On Process. Please wait...",
+            message: "Generating Journal Lines... Please wait.",
             type: message.Type.INFORMATION
         });
         processMsg.show();
 
         setTimeout(function () {
             try {
-                generate({ currentRecord: rec });
-
-                if (processMsg) {
-                    processMsg.hide();
-                }
-
-                if (btn) {
-                    btn.disabled = false;
-                    btn.style.opacity = "1";
-                    btn.style.cursor = "pointer";
-                }
-
+                generate(rec, btn);
             } catch (e) {
-                if (processMsg) {
-                    processMsg.hide();
-                }
+                if (processMsg) processMsg.hide();
                 alert("Error: " + e.message);
-                console.log(e);
             }
         }, 500);
     }
-    function generate(context){
-        var cekAmountAllocate = records.getValue('custbody_abj_amount_to_allocate');
-        var accountHead = records.getValue('custbody_abj_destination_account');
-        console.log('cekAmountAllocate', cekAmountAllocate)
-        if(cekAmountAllocate && accountHead){
-            var allSofId = [];
 
-            var searchSof = search.load({
-                id: 'customsearch_sof_list_non_premis'
-            });
+    function generate(rec, btn) {
+        var cekAmountAllocate = rec.getValue('custbody_abj_amount_to_allocate');
+        var accountHead = rec.getValue('custbody_abj_destination_account');
+        var periodId = rec.getValue('postingperiod');
 
-            searchSof.run().each(function(result){
-                var id = result.getValue({ name: 'internalid' });
-                if (id) {
-                    allSofId.push(id);
-                }
-                return true;
-            });
-
-            console.log('allSofId', allSofId);
-            
-        }else{
-            alert('Account & Amount To Alocate Cannot Be Empty');
-            return false
+        if (!cekAmountAllocate || !accountHead) {
+            finishProcess(btn, 'Account & Amount To Allocate Cannot Be Empty');
+            return;
         }
-        if(allSofId.length > 0){
-            var periodId = records.getValue('postingperiod');
-            var periodIdText = records.getText('postingperiod');
-            var accountHeadText = records.getText('custbody_abj_destination_account');
-            var allDataCredits = []
-            var transactionSearchObj = search.create({
-            type: "transaction",
-            filters:
-            [
-                ["posting","is","T"], 
-                "AND", 
-                ["amount","greaterthan","0.00"], 
-                "AND", 
-                ["postingperiod","abs",periodId],
-                "AND",
-                ["account.custrecord_stc_account_cam_mapping","noneof","@NONE@"], 
-                "AND", 
-                ["account.custrecord_stc_account_cam_mapping","anyof",accountHead]
-            ],
-            columns:
-            [
-                search.createColumn({
-                    name: "account",
-                    summary: "GROUP",
-                    label: "Account"
-                }),
-                search.createColumn({
-                    name: "formulatext",
-                    summary: "GROUP",
-                    formula: "{account.custrecord_stc_account_cam_mapping}",
-                    label: "Destination CAM Account"
-                }),
-                search.createColumn({
-                    name: "department",
-                    summary: "GROUP",
-                    label: "Cost Center"
-                }),
-                search.createColumn({
-                    name: "class",
-                    summary: "GROUP",
-                    label: "Project Code"
-                }),
-                search.createColumn({
-                    name: "line.cseg_stc_drc_segmen",
-                    summary: "GROUP",
-                    label: "DRC Segment"
-                }),
-                search.createColumn({
-                    name: "line.cseg_stc_segmentdea",
-                    summary: "GROUP",
-                    label: "DEA Segment"
-                }),
-                search.createColumn({
-                    name: "postingperiod",
-                    summary: "GROUP",
-                    label: "Period"
-                }),
-                search.createColumn({
-                    name: "amount",
-                    summary: "SUM",
-                    label: "Amount"
-                }), 
-                search.createColumn({
-                    name: "line.cseg_stc_sof",
-                    summary: "GROUP",
-                    label: "Source of Funding"
-                })
-            ]
+
+        var costCenterFromSearch = "";
+        var projectCodeFromSearch = "";
+        var searchAmt = search.load({ id: 'customsearch_abj_premise_allocate_amou_3' });
+        var filtersAmt = searchAmt.filters;
+        filtersAmt.push(search.createFilter({ name: 'postingperiod', operator: 'IS', values: periodId }));
+        filtersAmt.push(search.createFilter({ name: 'custrecord_stc_account_cam_mapping', join: 'account', operator: 'ANYOF', values: accountHead }));
+        searchAmt.filters = filtersAmt;
+
+        searchAmt.run().each(function(result) {
+            costCenterFromSearch = result.getValue({ name: "department", summary: "GROUP" });
+            projectCodeFromSearch = result.getValue({ name: "class", summary: "GROUP" });
+            return false;
+        });
+
+        var mappingAccountHead = {
+            "370": "- National Salaries",
+            "376": "- Non salary benefits",
+            "470": "- Vehicle & transport costs",
+            "492": "- Travel & Lodging",
+            "528": "- Premise costs",
+            "596": "- Other"
+        };
+        var mappedTitleTask = mappingAccountHead[accountHead] || "";
+        
+        var pTaskDea = "";
+        var pTaskDrc = "";
+        if (mappedTitleTask) {
+            var projecttaskSearchObj = search.create({
+                type: "projecttask",
+                filters: [
+                    ["title", "contains", mappedTitleTask], 
+                    "AND", 
+                    ["job.internalid", "anyof", "4433"]
+                ],
+                columns: [
+                    search.createColumn({name: "cseg_stc_drc_segmen", label: "DRC Segment"}),
+                    search.createColumn({name: "cseg_stc_segmentdea", label: "DEA Segment"})
+                ]
             });
-            var searchResultCount = transactionSearchObj.runPaged().count;
-            log.debug("transactionSearchObj result count",searchResultCount);
-            transactionSearchObj.run().each(function(dataRes){
-                var acc = dataRes.getValue({
-                    name: "account",
-                    summary: "GROUP",
-                })
-                var costCenter = dataRes.getValue({
-                    name: "department",
-                    summary: "GROUP",
-                })
-                var projectCode = dataRes.getValue({
-                    name: "class",
-                    summary: "GROUP",
-                })
-                var drc = dataRes.getValue({
-                    name: "line.cseg_stc_drc_segmen",
-                    summary: "GROUP",
-                })
-                var dea = dataRes.getValue({
-                    name: "line.cseg_stc_segmentdea",
-                    summary: "GROUP",
-                })
-                var amt = dataRes.getValue({
-                    name: "amount",
-                    summary: "SUM",
-                });
-                var sof = dataRes.getValue({
-                    name: "line.cseg_stc_sof",
-                    summary: "GROUP",
-                })
-                var sofText = dataRes.getText({
-                    name: "line.cseg_stc_sof",
-                    summary: "GROUP",
-                })
-                allDataCredits.push({
-                    acc : acc,
-                    costCenter : costCenter,
-                    projectCode : projectCode,
-                    drc : drc,
-                    dea : dea,
-                    amt : amt,
-                    sof : sof,
-                    sofText : sofText
-                })
+            
+            projecttaskSearchObj.run().each(function(result) {
+                pTaskDrc = result.getValue({name: "cseg_stc_drc_segmen"});
+                pTaskDea = result.getValue({name: "cseg_stc_segmentdea"});
+                return false; 
+            });
+        }
+        // id saved search prod : customsearch1696
+        // id saved search sb : customsearch1670
+        var deaDrcMap = {};
+        var search1696 = search.load({ id: 'customsearch1696' });
+        search1696.filters.push(search.createFilter({ 
+            name: 'custrecord_stc_account_allocation', 
+            operator: search.Operator.ANYOF, 
+            values: accountHead 
+        }));
+        
+        search1696.columns.push(search.createColumn({ name: 'custrecord_stc_sof_link' }));
+        search1696.columns.push(search.createColumn({ name: 'custrecord_dea_allocation' }));
+        search1696.columns.push(search.createColumn({ name: 'custrecord_stc_drc_from_dea' }));
+
+        search1696.run().each(function(res) {
+            var sofId = res.getValue({ name: 'custrecord_stc_sof_link' });
+            var deaVal = res.getValue({ name: 'custrecord_dea_allocation' });
+            var drcVal = res.getValue({ name: 'custrecord_stc_drc_from_dea' });
+            if (sofId) {
+                deaDrcMap[sofId] = { dea: deaVal, drc: drcVal };
+            }
+            return true;
+        });
+
+        var allDataCredits = [];
+        var transactionSearchObj = search.create({
+            type: "transaction",
+            filters: [
+                ["posting","is","T"], "AND", ["amount","greaterthan","0.00"], "AND", 
+                ["postingperiod","abs",periodId], "AND",
+                ["account.custrecord_stc_account_cam_mapping","anyof",accountHead],
+                "AND", 
+                [["cseg_stc_sof","anyof","57"],"OR",["line.cseg_stc_sof","anyof","57"]]
+            ],
+            columns: [
+                {name: "account", summary: "GROUP"},
+                {name: "department", summary: "GROUP"},
+                {name: "class", summary: "GROUP"},
+                {name: "amount", summary: "SUM"},
+                {name: "line.cseg_stc_sof", summary: "GROUP"}
+            ]
+        });
+
+        transactionSearchObj.run().each(function(res){
+            allDataCredits.push({
+                acc: res.getValue({name: "account", summary: "GROUP"}),
+                costCenter: res.getValue({name: "department", summary: "GROUP"}),
+                projectCode: res.getValue({name: "class", summary: "GROUP"}),
+                amt: Number(res.getValue({name: "amount", summary: "SUM"}) || 0),
+                sof: res.getValue({name: "line.cseg_stc_sof", summary: "GROUP"})
+            });
+            return true;
+        });
+        
+        function parseDateIndo(dateStr) {
+            if (!dateStr) return new Date(0);
+            var parts = dateStr.split('/');
+            return new Date(parts[2], parts[1] - 1, parts[0]);
+        }
+        var startDate = '';
+        var endDate = '';
+
+        search.create({
+            type: search.Type.ACCOUNTING_PERIOD,
+            filters: [['internalid', 'anyof', periodId]],
+            columns: ['startdate', 'enddate']
+        }).run().each(function(res) {
+            startDate = res.getValue('startdate');
+            endDate = res.getValue('enddate');
+            return false; 
+        });
+
+        var budgetRawData = [];
+        var projectIds = [];
+
+        var projectbudgetSearchObj = search.create({
+            type: "projectbudget",
+            filters: [
+                ["amounttype", "anyof", "Cost"], "AND", 
+                ["amountdate", "within", startDate, endDate]
+            ],
+            columns: [
+                search.createColumn({ name: "project", summary: "GROUP" }),
+                search.createColumn({ name: "amountdate", summary: "GROUP" }),
+                search.createColumn({ name: "eac", summary: "SUM" })
+            ]
+        });
+
+        projectbudgetSearchObj.run().each(function(res) {
+            var prj = res.getValue({ name: "project", summary: "GROUP" });
+            var amtDate = res.getValue({ name: "amountdate", summary: "GROUP" });
+            var eac = Number(res.getValue({ name: "eac", summary: "SUM" }) || 0);
+            budgetRawData.push({ project: prj, dateStr: amtDate, dateObj: parseDateIndo(amtDate), eac: eac });
+            if (projectIds.indexOf(prj) === -1) projectIds.push(prj);
+            return true;
+        });
+
+        var exchangeRateMap = {}; 
+        if (projectIds.length > 0) {
+            var exRateSearch = search.create({
+                type: "customrecord_stc_exchange_rate_donor_cur",
+                filters: [["custrecord_stc_sof_segment", "anyof", projectIds]],
+                columns: ["custrecord_stc_sof_segment", "custrecord_stc_exchng_rate", "custrecord_stc_effective_date"]
+            });
+            exRateSearch.run().each(function(res) {
+                var sofId = res.getValue("custrecord_stc_sof_segment");
+                var rate = Number(res.getValue("custrecord_stc_exchng_rate") || 0);
+                var effDateObj = parseDateIndo(res.getValue("custrecord_stc_effective_date"));
+                if (!exchangeRateMap[sofId]) exchangeRateMap[sofId] = [];
+                exchangeRateMap[sofId].push({ rate: rate, dateObj: effDateObj });
                 return true;
             });
+        }
 
+        var finalBudgetMap = {};
+        budgetRawData.forEach(function(data) {
+            var rates = exchangeRateMap[data.project] || [];
+            var validRate = 0, closestDate = new Date(0);
+            for (var i = 0; i < rates.length; i++) {
+                if (rates[i].dateObj <= data.dateObj && rates[i].dateObj > closestDate) {
+                    closestDate = rates[i].dateObj; validRate = rates[i].rate;
+                }
+            }
+            finalBudgetMap[data.project] = (finalBudgetMap[data.project] || 0) + (data.eac * validRate);
+        });
 
-            var dataInclude = [];
-            var searchInclude = search.load({
-                id : 'customsearch_abj_premise_allocate_amou_3'
-            });
-            var filters = searchInclude.filters;
-            // filters.push(search.createFilter({
-            //     name: 'account',
-            //     operator: search.Operator.IS,
-            //     values: accountHead
-            // }));
-            filters.push(search.createFilter({
-                name: 'postingperiod',
-                operator: search.Operator.IS,
-                values: periodId
-            }));
-            filters.push(search.createFilter({
-                name: 'custrecord_stc_account_cam_mapping',
-                join: 'account',
-                operator: search.Operator.ANYOF,
-                values: accountHead
-            }));
-            searchInclude.filters = filters;
+        var remainingMap = {};
+        var search326 = search.load({ id: 'customsearch326' });
+        search326.filters.push(search.createFilter({ name: 'postingperiod', operator: search.Operator.ANYOF, values: periodId }));
+        search326.run().each(function(res){
+            var projectId = res.getValue(res.columns[0]);
+            var actual = Number(res.getValue(res.columns[2]) || 0);
+            remainingMap[projectId] = Number(finalBudgetMap[projectId] || 0) - actual;
+            return true;
+        });
 
-            var resultInclude = searchInclude.run().getRange({ start: 0, end: 1 });
+        var allValidSOF = []
+        var deaAllocSearch = search.create({
+            type: "customrecord_stc_dea_allocation",
+            filters: [["custrecord_stc_allocation_type","anyof","2"], "AND", ["custrecord_stc_account_allocation","anyof",accountHead]],
+            columns: [search.createColumn({name: "cseg_stc_sof", label: "Award Management"})]
+        });
+        deaAllocSearch.run().each(function(validresult){
+            allValidSOF.push(validresult.getValue({name: "cseg_stc_sof"}));
+            return true;
+        });
 
-            if (resultInclude && resultInclude.length > 0) {
-                var firstResult = resultInclude[0];
-                var costCenter = firstResult.getValue({
-                    name: "department",
-                    summary: "GROUP",
+        var finalData = [];
+        var totalSpendAmt = 0;
+        var searchSpend = search.load({ id: 'customsearch331' });
+        searchSpend.filters.push(search.createFilter({ name: 'postingperiod', operator: 'ANYOF', values: periodId }));
+        
+        searchSpend.run().each(function(res){
+            var sofCol3Value = res.getValue(res.columns[3]);
+            var selectedSofId = sofCol3Value ? sofCol3Value : res.getValue(res.columns[0]);
+            var selectedSofText = sofCol3Value ? (res.getText(res.columns[3]) || sofCol3Value) : (res.getText(res.columns[0]) || res.getValue(res.columns[0]));
+            var isFromCol3 = !!sofCol3Value;
+            var sofCol0Text = res.getText(res.columns[0]) || res.getValue(res.columns[0]);
+
+            if (allValidSOF.includes(selectedSofId)) {
+                var amt = Number(res.getValue(res.columns[2]) || 0);
+                totalSpendAmt += amt;
+                var mappedDeaDrc = deaDrcMap[selectedSofId] || {};
+
+                finalData.push({
+                    sof: selectedSofId, sofText: selectedSofText, amtSpend: amt, costCenter: costCenterFromSearch,
+                    project: projectCodeFromSearch, amtRemaining: remainingMap[selectedSofId] || 0,
+                    drc : mappedDeaDrc.drc || "", dea : mappedDeaDrc.dea || "",
+                    isFromCol3: isFromCol3, sofCol0Text: sofCol0Text
                 });
-                var account = firstResult.getValue({
-                    name: "formulatext",
-                    summary: "GROUP",
-                    formula: "{account.custrecord_stc_account_cam_mapping}",
+            }
+            return true;
+        });
+
+        var lineCount = rec.getLineCount({ sublistId: 'line' });
+        for (var i = lineCount - 1; i >= 0; i--) {
+            rec.removeLine({ sublistId: 'line', line: i, ignoreRecalc: true });
+        }
+
+        // Jalankan ulang secara rekursif
+        prosesJournalRecursive(rec, finalData, allDataCredits, accountHead, cekAmountAllocate, totalSpendAmt, btn, pTaskDea, pTaskDrc);
+    }
+
+    // =========================================================================
+    // UPDATE: Rekursif Tunggal. Hanya ada 1 SetTimeout per line, memberi waktu
+    // Account load, lalu tembak SOF/DRC/DEA secara bersamaan via ignoreFieldChange.
+    // =========================================================================
+    function prosesJournalRecursive(rec, finalData, allDataCredits, accountHead, cekAmountAllocate, totalSpendAmt, btn, pTaskDea, pTaskDrc) {
+        var headerCurrency = rec.getValue('currency');
+        var periodIdText = rec.getText('postingperiod');
+        var accountHeadText = rec.getText('custbody_abj_destination_account');
+        var memoBase = 'Allocation Non Premise ' + accountHeadText + ' ' + periodIdText;
+        var dataSisa = [];
+
+        function round2(num) { return Number(Number(num).toFixed(2)); }
+
+        function doFinalData(idx) {
+            if (idx >= finalData.length) {
+                doCredits(0);
+                return;
+            }
+            var row = finalData[idx];
+            var bobot = row.amtSpend / totalSpendAmt;
+            var allocation = round2(bobot * Number(cekAmountAllocate));
+            var amtDebit = 0;
+            var sisa = 0;
+            var prosent = round2(bobot * 100);
+            var prosentText = prosent + ' %';
+            var lineMemo = memoBase + (row.isFromCol3 ? ' Receiver from SOF ' + row.sofCol0Text : '');
+
+            if (row.amtRemaining <= 0) { 
+                sisa = allocation; 
+            } else if (row.amtRemaining >= allocation) { 
+                amtDebit = allocation; 
+            } else { 
+                amtDebit = row.amtRemaining; 
+                sisa = round2(allocation - row.amtRemaining); 
+            }
+
+            if (sisa > 0) {
+                dataSisa.push({ 
+                    sisa: sisa, costCenter: row.costCenter, project: row.project, 
+                    sofId: row.sof, sofText: row.sofText, prosent: (bobot * 100), 
+                    remaining: row.amtRemaining, prosentText : prosentText,
+                    dea : row.dea, drc : row.drc, isFromCol3: row.isFromCol3, sofCol0Text: row.sofCol0Text
                 });
-                var project = firstResult.getValue({
-                    name: "class",
-                    summary: "GROUP",
-                });
-                var drc = firstResult.getValue({
-                    name: "line.cseg_stc_drc_segmen",
-                    summary: "GROUP",
-                });
-                var dea = firstResult.getValue({
-                    name: "line.cseg_stc_segmentdea",
-                    summary: "GROUP",
-                });
-                var sof = firstResult.getValue({
-                    name: "line.cseg_stc_sof",
-                    summary: "GROUP",
-                    label: "Source of Funding"
-                });
-                var sofText = firstResult.getText({
-                    name: "line.cseg_stc_sof",
-                    summary: "GROUP",
-                    label: "Source of Funding"
-                });
-                dataInclude.push({
-                    costCenter : costCenter,
-                    project : project,
-                    drc : drc,
-                    dea : dea,
-                    account : account,
-                    sof : sof,
-                    sofText : sofText
-                })
+            }
+
+            if (amtDebit) {
+                rec.selectNewLine({ sublistId: 'line' });
+                // Set field basic yang butuh load NetSuite
+                rec.setCurrentSublistValue({ sublistId: 'line', fieldId: 'account', value: accountHead });
+                rec.setCurrentSublistValue({ sublistId: 'line', fieldId: 'debit', value: amtDebit });
+                rec.setCurrentSublistValue({ sublistId: 'line', fieldId: 'department', value: row.costCenter });
+                rec.setCurrentSublistValue({ sublistId: 'line', fieldId: 'class', value: row.project });
                 
+                // Jeda 400ms agar account selesai loading
+                setTimeout(function(){
+                    rec.setCurrentSublistValue({ sublistId: 'line', fieldId: 'memo', value: lineMemo });
+                    rec.setCurrentSublistValue({ sublistId: 'line', fieldId: 'custcol_abj_remaining_budget_sof', value: row.amtRemaining });
+                    rec.setCurrentSublistValue({ sublistId: 'line', fieldId: 'custcol_stc_percentage_allocation_cam', value: prosentText});
+                    
+                    // Tembak Custom Segments dengan mode PAKSA (tanpa memicu delay tambahan)
+                    rec.setCurrentSublistValue({ sublistId: 'line', fieldId: 'cseg_stc_sof', value: row.sof, ignoreFieldChange: true });
+                    if (row.drc) rec.setCurrentSublistValue({ sublistId: 'line', fieldId: 'cseg_stc_drc_segmen', value: row.drc, ignoreFieldChange: true });
+                    if (row.dea) rec.setCurrentSublistValue({ sublistId: 'line', fieldId: 'cseg_stc_segmentdea', value: row.dea, ignoreFieldChange: true });
+                    
+                    checkCurrency(rec, headerCurrency);
+                    rec.commitLine({ sublistId: 'line' });
+                    doFinalData(idx + 1);
+                }, 400);
+            } else {        
+                doFinalData(idx + 1);
             }
-            console.log('dataInclude', dataInclude)
-            var allSpendAmount = [];
-            var totalSpendAmt = 0
-            // spending amount
-            var searchSpendAmount = search.load({
-                id: 'customsearch331'
-            });
+        }
 
-            searchSpendAmount.filters.push(
-                search.createFilter({
-                    name: 'postingperiod',
-                    operator: search.Operator.ANYOF,
-                    values: periodId
-                })
-            );
-
-            var results = searchSpendAmount.run().getRange({
-                start: 0,
-                end: 100
-            });
-
-            var columns = searchSpendAmount.columns;  
-            console.log("Cek Columns", columns);
-            results.forEach(function(result) {
-
-                var sofId = result.getValue(columns[0]); 
-                var sofText = result.getText(columns[0]); 
-                var amtSpend = result.getValue(columns[6]); 
-                var costCenter = result.getValue(columns[2]); 
-                var projectCode = result.getValue(columns[3]); 
-                allSpendAmount.push({
-                    sofId: sofId,
-                    sofText : sofText,
-                    amtSpend: amtSpend,
-                    costCenter : costCenter,
-                    projectCode : projectCode
-
-                });
-            });
-
-            console.log("allSpendAmount", allSpendAmount);
-
-            var allRemaining = []
-            var searchRemaining = search.load({
-                id : 'customsearch326'
-            });
-
-            var resultRemaining = searchRemaining.run().getRange({
-                start: 0,
-                end: 100
-            });
-
-            var colRemaining = searchRemaining.columns;  
-            resultRemaining.forEach(function(result) {
-                // console.log('colRemaining', colRemaining)
-                var sofIdRemaining = result.getValue(colRemaining[0]);
-                var sofIdRemainingText = result.getText(colRemaining[0]);
-                var budget = result.getValue(colRemaining[1]); 
-                var actual = result.getValue(colRemaining[2]); 
-                var amtRemaining = Number(budget) - Number(actual);
-                // if(Number(amtRemaining) <= 0){
-                //     amtRemaining = 0
-                // } 
-
-                allRemaining.push({
-                    sofIdRemaining: sofIdRemaining,
-                    sofIdRemainingText : sofIdRemainingText,
-                    amtRemaining: amtRemaining
-                });
-            });
-            console.log('allRemaining', allRemaining)
-
-            var spendMap = {};
-
-            allSpendAmount.forEach(function (d) {
-                var key = d.sofId + "_" + (d.costCenter || "") + "_" + (d.projectCode || "");
-
-                if (!spendMap[key]) {
-                    spendMap[key] = {
-                        sofId: d.sofId,
-                        sofText: d.sofText,
-                        costCenter: d.costCenter || "",
-                        projectCode: d.projectCode || "",
-                        amtSpend: 0
-                    };
-                }
-
-                spendMap[key].amtSpend += Number(d.amtSpend || 0);
-            });
-
-            var remainingMap = {};
-            allRemaining.forEach(function (d) {
-                remainingMap[d.sofIdRemaining] = Number(d.amtRemaining || 0);
-            });
-
-            var includeData = dataInclude.length > 0 ? dataInclude[0] : {
-                costCenter : "",
-                project : "",
-                drc : "",
-                dea : "",
-                account : "",
-                sof : "",
-            };
-
-            var finalData = [];
-            console.log('remainingMap', remainingMap)
-            Object.keys(spendMap).forEach(function (key) {
-                console.log('key', key)
-                var row = spendMap[key];
-                var sofIdRow = row.sofId
-                var sofText = row.sofText
-                console.log('sofIdRow', sofIdRow)
-                var remaining = remainingMap[sofIdRow] || 0;
-
-                if (row.amtSpend > 0) {
-                    totalSpendAmt += row.amtSpend;
-
-                    finalData.push({
-                        amtSpend: row.amtSpend,
-                        amtRemaining: remaining,
-                        costCenter: row.costCenter,
-                        project: row.projectCode,
-                        drc: includeData.drc,
-                        dea: includeData.dea,
-                        sof : sofIdRow,
-                        sofText : sofText,
-                    });
-                }
-            });
-
-            var lineCount = records.getLineCount({ sublistId: 'line' });
-                console.log('existing journal lines:', lineCount);
-
-                // Jika ada, hapus semua line dulu
-                if (lineCount > 0) {
-                    for (var j = lineCount - 1; j >= 0; j--) {
-                        records.removeLine({
-                            sublistId: 'line',
-                            line: j
-                        });
-                    }
-                    console.log('All existing journal lines removed.');
-                }
-            console.log('totalSpendAmt', totalSpendAmt)
-            console.log('finalData', finalData)
-           // Helper pembulatan wajib
-            function round2(num) {
-                return Number(Number(num).toFixed(2));
+        function doCredits(idx) {
+            if (idx >= allDataCredits.length) {
+                doSisa(0);
+                return;
             }
-
-            var dataSisa = [];
-            var memoToSet = 'Allocation Non Premise ' + accountHeadText + ' ' + periodIdText
-            finalData.forEach(function (row) {
-                console.log('row', row)
-                var sofId = row.sof;
-                var sofText = row.sofText
-                var spend = Number(row.amtSpend);
-                var remaining = Number(row.amtRemaining);
-                var costCenter = row.costCenter;
-                var project = row.project;
-                var drc = row.drc;
-                var dea = row.dea;
+            var cr = allDataCredits[idx];
+            rec.selectNewLine({ sublistId: 'line' });
+            rec.setCurrentSublistValue({ sublistId: 'line', fieldId: 'account', value: cr.acc });
+            rec.setCurrentSublistValue({ sublistId: 'line', fieldId: 'credit', value: round2(cr.amt) });
+            rec.setCurrentSublistValue({ sublistId: 'line', fieldId: 'department', value: cr.costCenter });
+            rec.setCurrentSublistValue({ sublistId: 'line', fieldId: 'class', value: cr.projectCode });
+            
+            setTimeout(function(){
+                rec.setCurrentSublistValue({ sublistId: 'line', fieldId: 'memo', value: memoBase });
                 
-
-                // ==========================
-                // Perhitungan bobot + allocation (dibulatkan!)
-                // ==========================
-                var bobotPerMonth = spend / Number(totalSpendAmt);
-                var prosent = Number(bobotPerMonth) * 100 
-                var allocation = round2(bobotPerMonth * Number(cekAmountAllocate));
-
-                var amtDebit = 0;
-                var sisa = 0;
-
-                if (remaining <= 0) {
-                    sisa = round2(allocation);
-                } else if (remaining >= allocation) {
-                    amtDebit = round2(allocation);
-                } else {
-                    amtDebit = round2(remaining);
-                    sisa = round2(allocation - remaining);
-                }
-
-                if (sisa > 0) {
-                    dataSisa.push({
-                        cekSisa: sisa,
-                        costCenter: costCenter,
-                        project: project,
-                        prosent : prosent,
-                        bobotPerMonth : bobotPerMonth,
-                        remaining : remaining,
-                        sofId : sofId,
-                        sofText : sofText
-                    });
-                }
-
-                console.log("bobotPerMonth, debit", {
-                    bobotPerMonth: bobotPerMonth,
-                    amtDebit: amtDebit
-                });
-
-                if (amtDebit > 0) {
-                    records.selectNewLine({ sublistId: "line" });
-
-                    records.setCurrentSublistValue({
-                        sublistId: "line",
-                        fieldId: "account",
-                        value: accountHead
-                    });
-                    records.setCurrentSublistValue({
-                        sublistId: "line",
-                        fieldId: "debit",
-                        value: amtDebit
-                    });
-                    records.setCurrentSublistValue({
-                        sublistId: "line",
-                        fieldId: "department",
-                        value: costCenter
-                    });
-                     
-                    var sofForMemo = ''
-                    if(sofId){
-                        console.log('sofId', sofId)
-                        var sofSearch = search.lookupFields({
-                            type: "customrecord_cseg_stc_sof",
-                            id: sofId,
-                            columns: ["custrecord_stc_subtitute_sof"],
-                        });
-                        var cekBf = sofSearch.custrecord_stc_subtitute_sof
-                        if(cekBf.length >0){
-                            var sofSubtitue = cekBf[0].value;
-                            var sofSubtitueText = cekBf[0].text;
-                            sofForMemo = sofSubtitueText
-                            console.log("sofSubtitue", sofSubtitue);
-                            if(sofSubtitue){
-                                sofId = sofSubtitue 
-                            }
-                        }else{
-                            sofForMemo = sofText
-                        }
-                    }
-                    var sofMemo = 'Subtitute from SOF'+ sofForMemo
-                    var newMemo = memoToSet + ' ' + sofMemo
-                    records.setCurrentSublistValue({
-                        sublistId: "line",
-                        fieldId: "memo",
-                        value: newMemo
-                    });
-                    records.setCurrentSublistValue({
-                        sublistId: "line",
-                        fieldId: "class",
-                        value: project
-                    });
-                    records.setCurrentSublistValue({
-                        sublistId: "line",
-                        fieldId: "cseg_stc_sof",
-                        value: sofId
-                    });
-                    records.setCurrentSublistValue({
-                        sublistId: "line",
-                        fieldId: "custcol_abj_remaining_budget_sof",
-                        value: remaining
-                    });
-
-                    var prosentFix = Number(prosent).toFixed(2);
-                    records.setCurrentSublistValue({
-                        sublistId: "line",
-                        fieldId: "custcol_tar_percentage",
-                        value: prosentFix
-                    });
-
-                    records.commitLine({ sublistId: "line" });
-                }
-            });
-
-            if (allDataCredits.length > 0) {
-                allDataCredits.forEach(function (credits) {
-                    records.selectNewLine({ sublistId: "line" });
-
-                    records.setCurrentSublistValue({
-                        sublistId: "line",
-                        fieldId: "account",
-                        value: credits.acc
-                    });
-                    records.setCurrentSublistValue({
-                        sublistId: "line",
-                        fieldId: "credit",
-                        value: round2(credits.amt)
-                    });
-                    records.setCurrentSublistValue({
-                        sublistId: "line",
-                        fieldId: "department",
-                        value: credits.costCenter
-                    });
-                    records.setCurrentSublistValue({
-                        sublistId: "line",
-                        fieldId: "class",
-                        value: credits.projectCode
-                    });
-                     records.setCurrentSublistValue({
-                        sublistId: "line",
-                        fieldId: "memo",
-                        value: memoToSet
-                    });
-                    records.setCurrentSublistValue({
-                        sublistId: "line",
-                        fieldId: "cseg_stc_sof",
-                        value: "57"
-                    });
-
-                    records.commitLine({ sublistId: "line" });
-                });
-            }
-
-
-            if (dataSisa.length > 0) {
-                dataSisa.forEach(function (sisa) {
-                    records.selectNewLine({ sublistId: "line" });
-
-                    records.setCurrentSublistValue({
-                        sublistId: "line",
-                        fieldId: "account",
-                        value: accountHead
-                    });
-                    records.setCurrentSublistValue({
-                        sublistId: "line",
-                        fieldId: "debit",
-                        value: round2(sisa.cekSisa)
-                    });
-                    records.setCurrentSublistValue({
-                        sublistId: "line",
-                        fieldId: "department",
-                        value: sisa.costCenter
-                    });
-                    var sofSisa = sisa.sofId
-                    var sofText = sisa.sofText
-                    if(sofSisa){
-                        console.log('sofSisa', sofSisa)
-                        var sofSearch = search.lookupFields({
-                            type: "customrecord_cseg_stc_sof",
-                            id: sofSisa,
-                            columns: ["custrecord_stc_subtitute_sof"],
-                        });
-                        var cekSOf = sofSearch.custrecord_stc_subtitute_sof
-
-                        if(cekSOf.length > 0){
-                            var sofSubtitue = cekSOf[0].value;
-                            sofText = cekSOf[0].text;
-                            console.log("sofSubtitue", sofSubtitue);
-                            if(sofSubtitue){
-                                sofSisa = sofSubtitue 
-                            }
-                        }
-                        
-                    }
-                    var memoSOF =  ''
-                    if(sofText){
-                        memoToSet = 'Subtitute from SOF' + ' ' + sofText
-                    }
+                // Tembak Custom Segments
+                rec.setCurrentSublistValue({ sublistId: 'line', fieldId: 'cseg_stc_sof', value: "57", ignoreFieldChange: true });
+                if (pTaskDrc) rec.setCurrentSublistValue({ sublistId: 'line', fieldId: 'cseg_stc_drc_segmen', value: pTaskDrc, ignoreFieldChange: true });
+                if (pTaskDea) rec.setCurrentSublistValue({ sublistId: 'line', fieldId: 'cseg_stc_segmentdea', value: pTaskDea, ignoreFieldChange: true });
                 
-                    memoToSet = memoToSet + ' ' + memoSOF
-                    records.setCurrentSublistValue({
-                        sublistId: "line",
-                        fieldId: "memo",
-                        value: memoToSet
-                    });
-                    records.setCurrentSublistValue({
-                        sublistId: "line",
-                        fieldId: "class",
-                        value: sisa.project
-                    });
-                   
-                    records.setCurrentSublistValue({
-                        sublistId: "line",
-                        fieldId: "cseg_stc_sof",
-                        value: sofSisa
-                    });
-                    records.setCurrentSublistValue({
-                        sublistId: "line",
-                        fieldId: "custcol_abj_remaining_budget_sof",
-                        value: sisa.remaining
-                    });
+                checkCurrency(rec, headerCurrency);
+                rec.commitLine({ sublistId: 'line' });
+                doCredits(idx + 1);
+            }, 800);
+        }
 
-                    var prosentFix = Number(sisa.prosent).toFixed(2);
-                    records.setCurrentSublistValue({
-                        sublistId: "line",
-                        fieldId: "custcol_tar_percentage",
-                        value: prosentFix
-                    });
-                    records.commitLine({ sublistId: "line" });
-                });
+        function doSisa(idx) {
+            if (idx >= dataSisa.length) {
+                balanceJournal(rec, memoBase);
+                finishProcess(btn);
+                return;
             }
-
-            var totalDebit = 0;
-            var totalCredit = 0;
-            var lineCount = records.getLineCount({ sublistId: "line" });
-
-            for (var i = 0; i < lineCount; i++) {
-                var d = Number(records.getSublistValue({
-                    sublistId: "line",
-                    fieldId: "debit",
-                    line: i
-                })) || 0;
-
-                var c = Number(records.getSublistValue({
-                    sublistId: "line",
-                    fieldId: "credit",
-                    line: i
-                })) || 0;
-
-                totalDebit += d;
-                totalCredit += c;
+            var s = dataSisa[idx];
+            var idSof = s.sofId;
+            var sofName = "";
+            if(idSof){
+                var sofSearch = search.lookupFields({ type: "customrecord_cseg_stc_sof", id: idSof, columns: ["name"] });
+                sofName = sofSearch.name;
             }
+            var memoSet = accountHeadText + " - " + sofName + "- " + round2(s.sisa);
+            if (s.isFromCol3) memoSet += ' Receiver from SOF ' + s.sofCol0Text;
 
-            totalDebit = round2(totalDebit);
-            totalCredit = round2(totalCredit);
+            rec.selectNewLine({ sublistId: 'line' });
+            rec.setCurrentSublistValue({ sublistId: 'line', fieldId: 'account', value: accountHead });
+            rec.setCurrentSublistValue({ sublistId: 'line', fieldId: 'debit', value: round2(s.sisa) });
+            rec.setCurrentSublistValue({ sublistId: 'line', fieldId: 'department', value: s.costCenter });
+            rec.setCurrentSublistValue({ sublistId: 'line', fieldId: 'class', value: s.project });
+            
+            setTimeout(function(){
+                rec.setCurrentSublistValue({ sublistId: 'line', fieldId: 'memo', value: memoSet });
+                rec.setCurrentSublistValue({ sublistId: 'line', fieldId: 'custcol_stc_percentage_allocation_cam', value: s.prosentText });
+                
+                // Tembak Custom Segments
+                rec.setCurrentSublistValue({ sublistId: 'line', fieldId: 'cseg_stc_sof', value: "626", ignoreFieldChange: true });
+                if (s.drc) rec.setCurrentSublistValue({ sublistId: 'line', fieldId: 'cseg_stc_drc_segmen', value: s.drc, ignoreFieldChange: true });
+                if (s.dea) rec.setCurrentSublistValue({ sublistId: 'line', fieldId: 'cseg_stc_segmentdea', value: s.dea, ignoreFieldChange: true });
+                
+                checkCurrency(rec, headerCurrency);
+                rec.commitLine({ sublistId: 'line' });
+                doSisa(idx + 1);
+            }, 800);
+        }
 
-            var selisih = round2(totalCredit - totalDebit);
+        doFinalData(0);
+    }
 
-            if (selisih !== 0) {
-                var lastDebitLine = -1;
-
-                for (var i = lineCount - 1; i >= 0; i--) {
-                    var dVal = Number(records.getSublistValue({
-                        sublistId: "line",
-                        fieldId: "debit",
-                        line: i
-                    })) || 0;
-
-                    if (dVal > 0) {
-                        lastDebitLine = i;
-                        break;
-                    }
-                }
-
-                if (lastDebitLine >= 0) {
-                    var oldDebit = Number(records.getSublistValue({
-                        sublistId: "line",
-                        fieldId: "debit",
-                        line: lastDebitLine
-                    })) || 0;
-
-                    records.selectLine({ sublistId: "line", line: lastDebitLine });
-                    records.setCurrentSublistValue({
-                        sublistId: "line",
-                        fieldId: "debit",
-                        value: round2(oldDebit + selisih)
-                    });
-                    records.setCurrentSublistValue({
-                        sublistId: "line",
-                        fieldId: "memo",
-                        value: memoToSet
-                    });
-                    records.commitLine({ sublistId: "line" });
-                }
-            }
-
-
-
+    function checkCurrency(rec, headCur) {
+        var lineCur = rec.getCurrentSublistValue({ sublistId: 'line', fieldId: 'account_cur' });
+        if (!lineCur && headCur) {
+            rec.setCurrentSublistValue({ sublistId: 'line', fieldId: 'account_cur', value: headCur });
         }
     }
+
+    function balanceJournal(rec, memo) {
+        var totalD = 0, totalC = 0;
+        var count = rec.getLineCount({ sublistId: 'line' });
+        for (var i = 0; i < count; i++) {
+            totalD += Number(rec.getSublistValue({ sublistId: 'line', fieldId: 'debit', line: i }) || 0);
+            totalC += Number(rec.getSublistValue({ sublistId: 'line', fieldId: 'credit', line: i }) || 0);
+        }
+        var diff = Number((totalC - totalD).toFixed(2));
+        if (diff !== 0) {
+            for (var j = count - 1; j >= 0; j--) {
+                if (Number(rec.getSublistValue({ sublistId: 'line', fieldId: 'debit', line: j }) || 0) > 0) {
+                    rec.selectLine({ sublistId: 'line', line: j });
+                    var oldD = Number(rec.getCurrentSublistValue({ sublistId: 'line', fieldId: 'debit' }));
+                    rec.setCurrentSublistValue({ sublistId: 'line', fieldId: 'debit', value: Number((oldD + diff).toFixed(2)) });
+                    rec.commitLine({ sublistId: 'line' });
+                    break;
+                }
+            }
+        }
+    }
+
+    function finishProcess(btn, msg) {
+        if (processMsg) processMsg.hide();
+        if (btn) { btn.disabled = false; btn.style.opacity = "1"; }
+        if (msg) alert(msg);
+    }
+    function onClickValidateBudget() {
+        console.log('function triggerred')
+        var rec = currentRecord.get();
+        var lineCount = rec.getLineCount({ sublistId: 'line' });
+        console.log('lineCount', lineCount)
+        if (lineCount === 0) return;
+
+        var accountHeadText = rec.getText('custbody_abj_destination_account');
+        var linesToUpdate = [];
+        var sofNamesToSearch = [];
+
+        // 1. Identifikasi line "doSisa" berdasarkan isi Memo
+        for (var i = 0; i < lineCount; i++) {
+            var memoText = rec.getSublistValue({ sublistId: 'line', fieldId: 'memo', line: i }) || "";
+            console.log('memoText', memoText)
+            if (memoText && memoText.indexOf("Allocation Non Premise") === -1) {
+                console.log('masuk kondisi memo')
+                var cleanMemo = memoText.split(' Receiver from SOF ')[0]; 
+                
+                var prefix = accountHeadText + " - ";
+                var sofName = "";
+                
+                if (cleanMemo.indexOf(prefix) === 0) {
+                    var tempStr = cleanMemo.substring(prefix.length); 
+                    console.log('tempStr', tempStr)
+                    var lastDashIdx = tempStr.lastIndexOf("- ");
+                    console.log('lastDashIdx', lastDashIdx)
+                    if (lastDashIdx !== -1) {
+                        sofName = tempStr.substring(0, lastDashIdx).trim();
+                    }
+                }
+                console.log('sofName', sofName)
+                if (sofName) {
+                    linesToUpdate.push({ index: i, sofName: sofName });
+                    console.log('linesToUpdate', linesToUpdate)
+                    if (sofNamesToSearch.indexOf(sofName) === -1) {
+                        sofNamesToSearch.push(sofName);
+                    }
+                }
+                console.log('sofNamesToSearch', sofNamesToSearch)
+            }
+        }
+
+        if (linesToUpdate.length === 0) {
+            alert("Tidak ada line budget sisa yang terdeteksi untuk divalidasi.");
+            return;
+        }
+
+        processMsg = message.create({
+            title: "Validating",
+            message: "Mencari SOF Asli dan Mengupdate Baris... Mohon Tunggu.",
+            type: message.Type.INFORMATION
+        });
+        processMsg.show();
+
+        var sofNameToIdMap = {};
+        if (sofNamesToSearch.length > 0) {
+            
+            // --- UPDATE: Buat filter expression OR untuk field Text ---
+            var filterExpression = [];
+            for (var k = 0; k < sofNamesToSearch.length; k++) {
+                filterExpression.push(["name", "contains", sofNamesToSearch[k]]);
+                
+                // Tambahkan operator OR jika bukan elemen terakhir
+                if (k < sofNamesToSearch.length - 1) {
+                    filterExpression.push("OR");
+                }
+            }
+            // ----------------------------------------------------------
+
+            var sofSearch = search.create({
+                type: "customrecord_cseg_stc_sof",
+                filters: filterExpression,
+                columns: ["name"]
+            });
+            
+            sofSearch.run().each(function(res) {
+                var dbSofName = res.getValue("name") || "";
+                // Gunakan .trim() agar format string cocok dengan yang ada di row.sofName
+                sofNameToIdMap[dbSofName.trim()] = res.id;
+                console.log('sofNameToIdMap item', dbSofName.trim() + ' : ' + res.id);
+                return true;
+            });
+        }
+        console.log('sofNameToIdMap', sofNameToIdMap)
+        var finalLinesToUpdate = [];
+        for (var j = 0; j < linesToUpdate.length; j++) {
+            var row = linesToUpdate[j];
+            var internalId = sofNameToIdMap[row.sofName];
+            console.log('internalId sof', internalId)
+            if (internalId) {
+                finalLinesToUpdate.push({
+                    index: row.index,
+                    oriSofId: internalId
+                });
+            } else {
+                log.error("SOF Name Not Found", "Nama SOF di Memo: " + row.sofName);
+            }
+        }
+
+        if (finalLinesToUpdate.length === 0) {
+            processMsg.hide();
+            alert("Error: Gagal menemukan Internal ID SOF di database. Cek kembali format penamaan SOF.");
+            return;
+        }
+
+        // Disable button Validate jika ada (Optional UI tweak)
+        var btn = document.getElementById('custpage_btn_validate_budget');
+        if (btn) { btn.disabled = true; btn.style.opacity = "0.6"; }
+
+        // 5. Jalankan update secara rekursif
+        prosesValidateRecursive(rec, finalLinesToUpdate, 0, btn);
+    }
+
+    function prosesValidateRecursive(rec, linesData, idx, btn) {
+        if (idx >= linesData.length) {
+            if (processMsg) processMsg.hide();
+            if (btn) { btn.disabled = false; btn.style.opacity = "1"; }
+            alert("Validate Budget Selesai!\nSOF pada line budget sisa berhasil dikembalikan ke nilai aslinya.");
+            return;
+        }
+
+        var row = linesData[idx];
+        rec.selectLine({ sublistId: 'line', line: row.index });
+        
+        rec.setCurrentSublistValue({ sublistId: 'line', fieldId: 'cseg_stc_sof', value: row.oriSofId });
+        
+        setTimeout(function() {
+            rec.commitLine({ sublistId: 'line' });
+            prosesValidateRecursive(rec, linesData, idx + 1, btn);
+        }, 1000); 
+    }
+    
     return {
         pageInit: pageInit,
-        fieldChanged : fieldChanged,
-        generate : generate,
-        onClickGenerate : onClickGenerate
+        fieldChanged: fieldChanged,
+        onClickGenerate: onClickGenerate,
+        onClickValidateBudget : onClickValidateBudget
     };
 });

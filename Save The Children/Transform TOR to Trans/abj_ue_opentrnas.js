@@ -597,6 +597,24 @@ define(["N/record", "N/search", "N/ui/serverWidget", "N/runtime", "N/currency", 
                     line      : indexL,
                     value     : data[i].idLine
                 })
+                createPr.setSublistValue({
+                    sublistId : 'item',
+                    fieldId   : 'custcol_stc_torlineid',
+                    line      : indexL,
+                    value     : data[i].torLineId
+                })
+                createPr.setSublistValue({
+                    sublistId : 'item',
+                    fieldId   : 'custcol_stc_torlocation',
+                    line      : indexL,
+                    value     : data[i].torLocation
+                })
+                createPr.setSublistValue({
+                    sublistId : 'item',
+                    fieldId   : 'custcol_stc_torexpdevdate',
+                    line      : indexL,
+                    value     : data[i].torExpDate
+                })
                 indexL ++;
 
             }

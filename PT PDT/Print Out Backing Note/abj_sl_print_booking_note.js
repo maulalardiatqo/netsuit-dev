@@ -155,7 +155,7 @@ function(render, search, record, log, file, http, config, format, email, runtime
         var quantityOrder = rec.getValue('custbody_pdt_qty_ordered');
         var totalCargo = rec.getValue('custbody_pdt_total_cargo');
         var deliveryDate = rec.getValue('custbody_pdt_delivery_date');
-        var notes = rec.getValue('custbody_pdt_notes');
+        var notes = rec.getValue('custbody_pdt_bn_notes');
 
         var response = context.response;
         var xml = "";
@@ -190,18 +190,13 @@ function(render, search, record, log, file, http, config, format, email, runtime
         header += "<td style='width:30%'></td>"
         header += "</tr>";
         
-        header += "<tr>";
-        header += "<td class='tg-headerlogo' style='width:30%; align:left;' colspan='2' rowspan='3'><img src='" + urlLogo + "' width='180' height='40'></img></td>";
+        header += "<tr style='height:65px;'>";
+        header += "<td class='tg-headerlogo' style='width:30%; align:left;' colspan='2' rowspan='2'><img src='" + urlLogo + "' width='18%' height='18%'></img></td>";
         header += "<td></td>"
         header += "<td>"+ order + " " + "Booking Note" +"</td>"
         header += "</tr>";
 
-        header += "<tr>";
-        header += "<td></td>"
-        header += "<td></td>"
-        header += "</tr>";
-
-        header += "<tr>";
+        header += "<tr style='height:30px;'>";
         header += "<td></td>"
         header += "<td></td>"
         header += "</tr>";
@@ -325,20 +320,36 @@ function(render, search, record, log, file, http, config, format, email, runtime
         body += "</tr>";
 
         body += "<tr>";
-body += "<td colspan='3'></td>";
-body += "<td><p align='right' style='text-align: right; margin: 0;'>" + subsAddressEnter + "</p></td>";
-body += "</tr>";
+        body += "<td colspan='3'></td>";
+        body += "<td>";
+        body += "<table width='100%'><tr><td align='right' style='text-align: right;'>" + subsAddressEnter + "</td></tr></table>";
+        body += "</td>";
+        body += "</tr>";
 
         body += "</tbody>";
         body += "</table>";
 
 
-        footer += "<table class='tg' style='table-layout: fixed;'>";
-        footer += "<tbody>";
-        footer += "<tr style='height:1px;'>";
-        footer += "</tr>";
-        footer += "</tbody>";
-        footer += "</table>";
+        const currentDate = new Date();
+            var printedDateTime = '';
+            var printDateTime = rec.getValue('custbody_abj_pdt_print_date_time')
+            var currentUser = runtime.getCurrentUser();
+            var currentUserRole = search.lookupFields({
+                type: search.Type.ROLE,
+                id: currentUser.role,
+                columns: ['name']
+            }).name || '';
+            if (printDateTime === true || printDateTime === 'T') {
+                var userDateTime = format.format({
+                    value: currentDate,
+                    type: format.Type.DATETIME
+                });
+                printedDateTime = 'Printed By ' + escapeXmlSymbols(currentUserRole) + ' ' + userDateTime
+            }
+
+            footer += "<div style=\"align:right; font-size:8px; font-family: Helvetica;\">Page <pagenumber/> of <totalpages/></div>";
+            
+            footer += "<div style='font-size:7px; align:right; font-style:italic;'><p>" + printedDateTime + "</p></div>"
 
         var xml = '<?xml version="1.0"?>\n<!DOCTYPE pdf PUBLIC "-//big.faceless.org//report" "report-1.1.dtd">';
         xml += "<pdf>";

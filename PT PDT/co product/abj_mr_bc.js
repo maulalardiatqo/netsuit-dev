@@ -2,7 +2,7 @@
  * @NApiVersion 2.1
  * @NScriptType MapReduceScript
  * @author NetSuite Developer
- * @description Map/Reduce untuk memproses WOC, mencari Co-Product, menghitung persentase, melakukan Upsert WO, WO Issue, & WOC, serta Create Inv Adjustment (dengan Inv Detail).
+ * @description Map/Reduce sinkron dengan UE terbaru: memproses WOC, mencari Co-Product, menghitung persentase dari SN Balance, serta Upsert WO, WO Issue, WOC & Create IA.
  */
 define(['N/record', 'N/search', 'N/runtime'], 
     (record, search, runtime) => {
@@ -28,10 +28,8 @@ define(['N/record', 'N/search', 'N/runtime'],
             const originalWoId = wocRecord.getValue({ fieldId: 'createdfrom' });
             const assemblyItemId = wocRecord.getValue({ fieldId: 'item' });
 
-            // 1. Dapatkan hasil Saved Search Co-Product
             const coProducts = getCoProducts(assemblyItemId);
 
-            // Ambil header info WOC yang dibutuhkan untuk Inventory Adjustment
             const wocHeaderInfo = {
                 subsidiary: wocRecord.getValue('subsidiary'),
                 class: wocRecord.getValue('class'),
@@ -40,10 +38,7 @@ define(['N/record', 'N/search', 'N/runtime'],
                 trandate: wocRecord.getValue('trandate')
             };
 
-            // 2. Dapatkan data sublist dari WOC 
             const wocSublistData = getWocSublistData(wocRecord);
-
-            // 3. Kategorikan Data 
             const mapData = categorizeProcessData(coProducts, wocSublistData, wocId, originalWoId, wocHeaderInfo);
 
             log.debug('GetInputData Result', mapData);
@@ -92,7 +87,6 @@ define(['N/record', 'N/search', 'N/runtime'],
                 log.audit('Inventory Adjustment Created', `IA ID: ${createdTransactionId} for Item: ${data.item}`);
             }
 
-            // Oper data ke reduce untuk proses update sublist master WOC
             if (createdTransactionId) {
                 mapContext.write({
                     key: data.wocId,
@@ -156,9 +150,235 @@ define(['N/record', 'N/search', 'N/runtime'],
     // HELPER FUNCTIONS 
     // =========================================================================================
 
-    /**
-     * ENHANCEMENT: Pembuatan Inventory Adjustment beserta konfig Inventory Detail
-     */
+    const getLotContext = (objRecord, itemId) => {
+        let itemLookup = search.lookupFields({
+            type: search.Type.ITEM, id: itemId, columns: ['custitem_aln_2_number_format', 'class']
+        });
+        let lotFormatId = itemLookup.custitem_aln_2_number_format.length > 0 ? itemLookup.custitem_aln_2_number_format[0].value : null;
+        let itemClassId = objRecord.getValue('class') || '';
+
+        let lotConfigs = [];
+        let classInitialLot = "";
+
+        if (lotFormatId) {
+            let lotRec = record.load({ type: 'customrecord_aln_lot_format', id: lotFormatId });
+            let lines = lotRec.getLineCount({ sublistId: 'recmachcustrecord_aln_lot_format' });
+            
+            for (let i = 0; i < lines; i++) {
+                lotConfigs.push({
+                    sno: Number(lotRec.getSublistValue({ sublistId: 'recmachcustrecord_aln_lot_format', fieldId: 'custrecord_aln_sno', line: i }) || 0),
+                    config: lotRec.getSublistValue({ sublistId: 'recmachcustrecord_aln_lot_format', fieldId: 'custrecord_aln_config', line: i }),
+                    text: lotRec.getSublistValue({ sublistId: 'recmachcustrecord_aln_lot_format', fieldId: 'custrecord_aln_text', line: i })
+                });
+            }
+            lotConfigs.sort((a, b) => a.sno - b.sno);
+
+            let needsClass = lotConfigs.some(c => c.config == '102');
+            if (needsClass && itemClassId) {
+                let classLookup = search.lookupFields({ type: search.Type.CLASSIFICATION, id: itemClassId, columns: ['custrecord_abj_pdt_initial_lot'] });
+                classInitialLot = classLookup.custrecord_abj_pdt_initial_lot || "";
+            }
+        }
+
+        let tranDateVal = objRecord.getValue({ fieldId: 'trandate' });
+        let tranDate = (!tranDateVal) ? new Date() : (typeof tranDateVal === 'string' ? new Date(tranDateVal) : tranDateVal);
+        
+        let fullYear = tranDate.getFullYear();
+        let yearStr = fullYear.toString().substring(2); 
+        let month = tranDate.getMonth();
+        let monthStr = (month + 1).toString().padStart(2, '0'); 
+        let monthChar = String.fromCharCode(65 + month); 
+        
+        let postingPeriod = objRecord.getValue({ fieldId: 'postingperiod' });
+
+        let runNumber110 = "";
+        let needs110 = lotConfigs.some(c => c.config == '110');
+        if (needs110 && postingPeriod) {
+            const search110 = search.create({
+                type: "transaction",
+                settings: [{ name: "consolidationtype", value: "ACCTTYPE" }],
+                filters: [
+                    ["type", "anyof", "WorkOrd"],
+                    "AND",
+                    ["subsidiary", "anyof", "5"],
+                    "AND",
+                    ["postingperiod", "abs", postingPeriod],
+                    "AND",
+                    ["mainline", "is", "T"]
+                ]
+            });
+            runNumber110 = (search110.runPaged().count + 1).toString();
+        }
+
+        let runNumber103 = "";
+        let needs103 = lotConfigs.some(c => c.config == '103');
+        if (needs103 && postingPeriod) {
+            const search103 = search.create({
+                type: "transaction",
+                settings: [{ name: "consolidationtype", value: "ACCTTYPE" }],
+                filters: [
+                    ["type", "anyof", "WorkOrd"],
+                    "AND",
+                    ["subsidiary", "anyof", "2"],
+                    "AND",
+                    ["manufacturingrouting", "anyof", "8", "7"],
+                    "AND",
+                    ["postingperiod", "abs", postingPeriod],
+                    "AND",
+                    ["mainline", "is", "T"]
+                ]
+            });
+            runNumber103 = (search103.runPaged().count + 1).toString();
+        }
+
+        let runNumber106 = "";
+        let needs106 = lotConfigs.some(c => c.config == '106');
+        if (needs106 && postingPeriod) {
+            const search106 = search.create({
+                type: "transaction",
+                settings: [{ name: "consolidationtype", value: "ACCTTYPE" }],
+                filters: [
+                    ["type", "anyof", "WorkOrd"],
+                    "AND",
+                    ["subsidiary", "anyof", "4"],
+                    "AND",
+                    ["postingperiod", "abs", postingPeriod],
+                    "AND",
+                    ["mainline", "is", "T"]
+                ]
+            });
+            runNumber106 = (search106.runPaged().count + 1).toString();
+        }
+
+        let runNumber105 = "";
+        let needs105 = lotConfigs.some(c => c.config == '105');
+        if (needs105 && postingPeriod) {
+            const search105 = search.create({
+                type: "transaction",
+                settings: [{ name: "consolidationtype", value: "ACCTTYPE" }],
+                filters: [
+                    ["subsidiary", "anyof", "2"],
+                    "AND",
+                    ["manufacturingrouting", "anyof", "129", "130"],
+                    "AND",
+                    ["postingperiod", "abs", postingPeriod]
+                ],
+                columns: [
+                    search.createColumn({ name: "tranid", summary: "COUNT", label: "Document Number" })
+                ]
+            });
+            let count105 = 0;
+            search105.run().each(function (result) {
+                count105 = parseInt(result.getValue({ name: "tranid", summary: "COUNT" }) || 0, 10);
+                return false;
+            });
+            runNumber105 = (count105 + 1).toString();
+        }
+
+        let runNumber109 = "";
+        let needs109 = lotConfigs.some(c => c.config == '109');
+        if (needs109 && postingPeriod) {
+            const search109 = search.create({
+                type: "transaction",
+                settings: [{ name: "consolidationtype", value: "ACCTTYPE" }],
+                filters: [
+                    ["subsidiary", "anyof", "2"],
+                    "AND",
+                    ["manufacturingrouting", "anyof", "126", "127"],
+                    "AND",
+                    ["postingperiod", "abs", postingPeriod]
+                ],
+                columns: [
+                    search.createColumn({ name: "tranid", summary: "COUNT", label: "Document Number" })
+                ]
+            });
+            let count109 = 0;
+            search109.run().each(function (result) {
+                count109 = parseInt(result.getValue({ name: "tranid", summary: "COUNT" }) || 0, 10);
+                return false;
+            });
+            runNumber109 = (count109 + 1).toString();
+        }
+
+        let runNumber104 = "";
+        let needs104 = lotConfigs.some(c => c.config == '104');
+        if (needs104 && postingPeriod) {
+            const search104 = search.create({
+                type: "transaction",
+                settings: [{ name: "consolidationtype", value: "ACCTTYPE" }],
+                filters: [
+                    ["subsidiary", "anyof", "2"],
+                    "AND",
+                    ["manufacturingrouting", "anyof", "125"],
+                    "AND",
+                    ["postingperiod", "abs", postingPeriod]
+                ],
+                columns: [
+                    search.createColumn({ name: "tranid", summary: "COUNT", label: "Document Number" })
+                ]
+            });
+            let count104 = 0;
+            search104.run().each(function (result) {
+                count104 = parseInt(result.getValue({ name: "tranid", summary: "COUNT" }) || 0, 10);
+                return false;
+            });
+            runNumber104 = (count104 + 1).toString();
+        }
+
+        let runNumber118 = "";
+        let needs118 = lotConfigs.some(c => c.config == '118');
+        if (needs118 && postingPeriod) {
+            const search118 = search.create({
+                type: "transaction",
+                settings: [{ name: "consolidationtype", value: "ACCTTYPE" }],
+                filters: [
+                    ["type", "anyof", "WorkOrd"],
+                    "AND",
+                    ["subsidiary", "anyof", "2"],
+                    "AND",
+                    ["manufacturingrouting", "anyof", "128"],
+                    "AND",
+                    ["postingperiod", "abs", postingPeriod]
+                ],
+                columns: [
+                    search.createColumn({ name: "tranid", summary: "COUNT", label: "Document Number" })
+                ]
+            });
+            let count118 = 0;
+            search118.run().each(function (result) {
+                count118 = parseInt(result.getValue({ name: "tranid", summary: "COUNT" }) || 0, 10);
+                return false;
+            });
+            runNumber118 = (count118 + 1).toString();
+        }
+
+        return {
+            lotFormatId, lotConfigs, classInitialLot, yearStr, monthStr, monthChar,
+            runNumber110, runNumber103, runNumber106, runNumber105, runNumber109, runNumber104, runNumber118
+        };
+    };
+
+    const buildLotName = (ctx, seqNum) => {
+        if (!ctx.lotFormatId) return seqNum.toString();
+        let lotName = "";
+        ctx.lotConfigs.forEach(cfg => {
+            if (cfg.config == '13') lotName += (cfg.text || '');
+            else if (cfg.config == '102') lotName += ctx.classInitialLot;
+            else if (cfg.config == '4') lotName += ctx.yearStr;
+            else if (cfg.config == '11') lotName += ctx.monthStr;
+            else if (cfg.config == '7') lotName += seqNum.toString();
+            else if (cfg.config == '117') lotName += ctx.monthChar;
+            else if (cfg.config == '110') lotName += ctx.runNumber110;
+            else if (cfg.config == '103') lotName += ctx.runNumber103;
+            else if (cfg.config == '106') lotName += ctx.runNumber106;
+            else if (cfg.config == '105') lotName += ctx.runNumber105;
+            else if (cfg.config == '109') lotName += ctx.runNumber109;
+            else if (cfg.config == '104') lotName += ctx.runNumber104;
+            else if (cfg.config == '118') lotName += ctx.runNumber118;
+        });
+        return lotName;
+    };
+
     const createInvAdjustment = (data) => {
         const { originalWoId, item, qtyResult, headerInfo } = data;
 
@@ -167,7 +387,6 @@ define(['N/record', 'N/search', 'N/runtime'],
             isDynamic: true
         });
 
-        // 1. Mapping Header
         iaRec.setValue({ fieldId: 'customform', value: 109 });
         iaRec.setValue({ fieldId: 'subsidiary', value: headerInfo.subsidiary });
         if (headerInfo.class) {
@@ -184,26 +403,14 @@ define(['N/record', 'N/search', 'N/runtime'],
         iaRec.setValue({ fieldId: 'account', value: 156 });
         iaRec.setValue({ fieldId: 'custbody_abj_pdt_link_identifier', value: originalWoId });
 
-        // 2. Dapatkan Item Code (itemid) untuk Lot Number
-        let itemCode = '';
-        try {
-            const itemLookup = search.lookupFields({
-                type: search.Type.ITEM,
-                id: item,
-                columns: ['itemid']
-            });
-            itemCode = itemLookup.itemid || item;
-        } catch (e) {
-            log.error('Error lookup item', e.message);
-            itemCode = item; // Fallback jika gagal lookup
-        }
+        let ctx = getLotContext(iaRec, item);
+        const formattedLotNumber = buildLotName(ctx, 1);
 
-        const formattedLotNumber = `invadj/${itemCode}/1`;
-
-        // 3. Mapping Sublist Inventory
         iaRec.selectNewLine({ sublistId: 'inventory' });
         iaRec.setCurrentSublistValue({ sublistId: 'inventory', fieldId: 'item', value: item });
         iaRec.setCurrentSublistValue({ sublistId: 'inventory', fieldId: 'location', value: headerInfo.location });
+        
+        // Memakai qtyResult (fisik murni)
         iaRec.setCurrentSublistValue({ sublistId: 'inventory', fieldId: 'adjustqtyby', value: qtyResult });
         iaRec.setCurrentSublistValue({ sublistId: 'inventory', fieldId: 'unitcost', value: 0 });
         
@@ -211,13 +418,11 @@ define(['N/record', 'N/search', 'N/runtime'],
             iaRec.setCurrentSublistValue({ sublistId: 'inventory', fieldId: 'unitconversionrate', value: 1 });
         } catch (e) { }
 
-        // 4. Konfigurasi Inventory Detail (Subrecord)
         try {
             const invDetail = iaRec.getCurrentSublistSubrecord({ sublistId: 'inventory', fieldId: 'inventorydetail' });
             
             invDetail.selectNewLine({ sublistId: 'inventoryassignment' });
             
-            // receiptinventorynumber digunakan untuk generate lot number baru masuk
             invDetail.setCurrentSublistValue({ sublistId: 'inventoryassignment', fieldId: 'receiptinventorynumber', value: formattedLotNumber });
             invDetail.setCurrentSublistValue({ sublistId: 'inventoryassignment', fieldId: 'quantity', value: qtyResult });
             invDetail.setCurrentSublistValue({ sublistId: 'inventoryassignment', fieldId: 'inventorystatus', value: 2 });
@@ -227,7 +432,6 @@ define(['N/record', 'N/search', 'N/runtime'],
             log.error('Error setting Inventory Detail on IA', e.message);
         }
 
-        // Commit Line Inventory utama
         iaRec.commitLine({ sublistId: 'inventory' });
 
         return iaRec.save({
@@ -236,6 +440,11 @@ define(['N/record', 'N/search', 'N/runtime'],
         });
     };
 
+    /**
+     * TAHAP PENTING: getWocSublistData
+     * Mengembalikan qtyResult murni ke kuantitas fisiknya (custrecord_pdt_qty_result). 
+     * snBalance hanya digunakan untuk re-set data referensi turunan bila dibutuhkan.
+     */
     const getWocSublistData = (wocRecord) => {
         const sublistData = [];
         const lineCount = wocRecord.getLineCount({ sublistId: 'recmachcustrecord_pdt_link_wo_completion' });
@@ -247,8 +456,12 @@ define(['N/record', 'N/search', 'N/runtime'],
                 prosent: wocRecord.getSublistValue({ sublistId: 'recmachcustrecord_pdt_link_wo_completion', fieldId: 'custrecord_abj_pdt_actual_percent_prorat', line: i }),
                 qtyPerLot: wocRecord.getSublistValue({ sublistId: 'recmachcustrecord_pdt_link_wo_completion', fieldId: 'custrecord_abj_pdt_qty_per_lot', line: i }),
                 snLot: wocRecord.getSublistValue({ sublistId: 'recmachcustrecord_pdt_link_wo_completion', fieldId: 'custrecord_abj_pdt_sn_lot', line: i }),
-                snBalance: wocRecord.getSublistValue({ sublistId: 'recmachcustrecord_pdt_link_wo_completion', fieldId: 'custrecord_abj_pdt_sn_balance_co_prod', line: i }),
-                qtyResult: wocRecord.getSublistValue({ sublistId: 'recmachcustrecord_pdt_link_wo_completion', fieldId: 'custrecord_pdt_qty_result', line: i })
+                
+                // Track SN balance per line 
+                snBalance: wocRecord.getSublistValue({ sublistId: 'recmachcustrecord_pdt_link_wo_completion', fieldId: 'custrecord_abj_pdt_sn_balance', line: i }) || 0,
+                
+                // MENGKEMBALIKAN KE QTY FISIK ASLI untuk keperluan Inventory
+                qtyResult: wocRecord.getSublistValue({ sublistId: 'recmachcustrecord_pdt_link_wo_completion', fieldId: 'custrecord_pdt_qty_result', line: i }) 
             });
         }
         return sublistData;
@@ -274,7 +487,7 @@ define(['N/record', 'N/search', 'N/runtime'],
                     lineIndex: sub.lineIndex,
                     item: sub.item,
                     prosent: parsedProsent,
-                    qtyPerLot: sub.qtyPerLot,
+                    qtyPerLot: sub.qtyPerLot, // Qty fisik asli
                     snLot: sub.snLot,
                     snBalance: sub.snBalance
                 });
@@ -286,7 +499,7 @@ define(['N/record', 'N/search', 'N/runtime'],
                     originalWoId: originalWoId,
                     lineIndex: sub.lineIndex,
                     item: sub.item,
-                    qtyResult: parsedQtyResult,
+                    qtyResult: parsedQtyResult, // Qty fisik asli
                     headerInfo: headerInfo
                 });
             }
@@ -568,6 +781,7 @@ define(['N/record', 'N/search', 'N/runtime'],
             let calculatedQty = 0;
             if (matchOrigLine !== -1) {
                 let origQty = origWoIssue.getSublistValue({ sublistId: 'component', fieldId: 'quantity', line: matchOrigLine }) || 0;
+                // Skala quantity komponen berdasarkan data.prosent (yang dihitung dari logic SN Balance di UE)
                 calculatedQty = parseFloat(((parseFloat(origQty) * prosent) / 100).toFixed(5));
             }
 
@@ -617,7 +831,7 @@ define(['N/record', 'N/search', 'N/runtime'],
         return newWoIssue.save();
     };
 
-    const setWocInventoryDetail = (objRecord, itemId) => {
+    const setWocInventoryDetail = (objRecord, itemId, newWoId) => {
         try {
             let qtyString = objRecord.getValue({ fieldId: 'custbody_abj_pdt_qty_per_lot_woc' });
             if (!qtyString) return; 
@@ -625,69 +839,12 @@ define(['N/record', 'N/search', 'N/runtime'],
             let pctString = objRecord.getValue({ fieldId: 'custbody_abj_pdt_sn_main_prod_woc' }) || '';
             let balString = objRecord.getValue({ fieldId: 'custbody_pdt_sn_balance_main_prod_woc' }) || '';
 
+            // qyArr menggunakan list delimiter asli (kuantitas murni fisik)
             let qtyArr = qtyString.split('|');
             let pctArr = pctString.split('|');
             let balArr = balString.split('|');
 
-            let itemLookup = search.lookupFields({
-                type: search.Type.ITEM, id: itemId, columns: ['custitem_aln_2_number_format', 'class']
-            });
-            let lotFormatId = itemLookup.custitem_aln_2_number_format.length > 0 ? itemLookup.custitem_aln_2_number_format[0].value : null;
-            let itemClassId = objRecord.getValue('class') || '';
-            
-            let lotConfigs = [];
-            let classInitialLot = "";
-
-            if (lotFormatId) {
-                let lotRec = record.load({ type: 'customrecord_aln_lot_format', id: lotFormatId });
-                let lines = lotRec.getLineCount({ sublistId: 'recmachcustrecord_aln_lot_format' });
-                
-                for (let i = 0; i < lines; i++) {
-                    lotConfigs.push({
-                        sno: Number(lotRec.getSublistValue({ sublistId: 'recmachcustrecord_aln_lot_format', fieldId: 'custrecord_aln_sno', line: i }) || 0),
-                        config: lotRec.getSublistValue({ sublistId: 'recmachcustrecord_aln_lot_format', fieldId: 'custrecord_aln_config', line: i }),
-                        text: lotRec.getSublistValue({ sublistId: 'recmachcustrecord_aln_lot_format', fieldId: 'custrecord_aln_text', line: i })
-                    });
-                }
-                lotConfigs.sort((a, b) => a.sno - b.sno);
-
-                let needsClass = lotConfigs.some(c => c.config == '102');
-                if (needsClass && itemClassId) {
-                    let classLookup = search.lookupFields({ type: search.Type.CLASSIFICATION, id: itemClassId, columns: ['custrecord_abj_pdt_initial_lot'] });
-                    classInitialLot = classLookup.custrecord_abj_pdt_initial_lot || "";
-                }
-            }
-
-            let tranDateVal = objRecord.getValue({ fieldId: 'trandate' });
-            let tranDate = (!tranDateVal) ? new Date() : (typeof tranDateVal === 'string' ? new Date(tranDateVal) : tranDateVal);
-            
-            let fullYear = tranDate.getFullYear();
-            let yearStr = fullYear.toString().substring(2); 
-            let month = tranDate.getMonth();
-            let monthStr = (month + 1).toString().padStart(2, '0'); 
-            
-            let runNumberVal = "";
-            let needsRunNumber = lotConfigs.some(c => c.config == '103');
-            
-            if (needsRunNumber) {
-                let lastDayOfMonth = new Date(fullYear, month + 1, 0).getDate();
-                let startDateStr = `01/${monthStr}/${fullYear} 12:00 am`;
-                let endDateStr = `${lastDayOfMonth}/${monthStr}/${fullYear} 11:59 pm`;
-                
-                const workorderSearchObj = search.create({
-                    type: "workorder",
-                    settings: [{"name": "consolidationtype", "value": "ACCTTYPE"}],
-                    filters: [
-                        ["type", "anyof", "WorkOrd"], "AND", 
-                        ["itemtype", "startswith", "Assembly"], "AND", 
-                        ["datecreated", "within", startDateStr, endDateStr]
-                    ],
-                    columns: [search.createColumn({name: "internalid"})]
-                });
-
-                const searchResultCount = workorderSearchObj.runPaged().count;
-                runNumberVal = (searchResultCount + 1).toString();
-            }
+            let ctx = getLotContext(objRecord, itemId);
 
             let invDetail = objRecord.getSubrecord({ fieldId: 'inventorydetail' });
             let existingLines = invDetail.getLineCount({ sublistId: 'inventoryassignment' });
@@ -699,31 +856,21 @@ define(['N/record', 'N/search', 'N/runtime'],
                 let currentQty = parseFloat(qtyArr[i]);
                 if (isNaN(currentQty) || currentQty <= 0) continue;
 
-                let lotName = "";
                 let seqNum = i + 1;
-
-                if (!lotFormatId) {
-                    lotName = seqNum.toString();
-                } else {
-                    lotConfigs.forEach(cfg => {
-                        if (cfg.config == '13') lotName += (cfg.text || '');
-                        else if (cfg.config == '102') lotName += classInitialLot;
-                        else if (cfg.config == '4') lotName += yearStr;
-                        else if (cfg.config == '11') lotName += monthStr;
-                        else if (cfg.config == '7') lotName += seqNum.toString();
-                        else if (cfg.config == '103') lotName += runNumberVal;
-                    });
-                }
+                let lotName = buildLotName(ctx, seqNum);
 
                 invDetail.selectNewLine({ sublistId: 'inventoryassignment' });
                 invDetail.setCurrentSublistValue({ sublistId: 'inventoryassignment', fieldId: 'receiptinventorynumber', value: lotName }); 
+                // Set menggunakan kuantitas murni fisik
                 invDetail.setCurrentSublistValue({ sublistId: 'inventoryassignment', fieldId: 'quantity', value: currentQty });
                 invDetail.setCurrentSublistValue({ sublistId: 'inventoryassignment', fieldId: 'inventorystatus', value: 2 });
 
-                let currentPct = pctArr[i] ? pctArr[i].replace('%', '').trim() : '';
+                let currentPct = pctArr[i] !== undefined ? pctArr[i].replace('%', '').trim() : (pctArr[0] || '').replace('%', '').trim();
                 if (currentPct) invDetail.setCurrentSublistValue({ sublistId: 'inventoryassignment', fieldId: 'custitemnumber_abj_pdt_sn_percent', value: currentPct });
+
+                if (newWoId) invDetail.setCurrentSublistValue({ sublistId: 'inventoryassignment', fieldId: 'custitemnumber_abj_pdt_link_wo', value: newWoId });
                 
-                let currentBal = balArr[i] || '';
+                let currentBal = balArr[i] !== undefined ? balArr[i] : (balArr[0] || '');
                 if (currentBal) invDetail.setCurrentSublistValue({ sublistId: 'inventoryassignment', fieldId: 'custitemnumber_abj_pdt_sn_balance', value: currentBal });
                 
                 invDetail.commitLine({ sublistId: 'inventoryassignment' });
@@ -745,13 +892,14 @@ define(['N/record', 'N/search', 'N/runtime'],
 
         let totalCompletedQty = 0;
         if (data.qtyPerLot) {
-            let qtyArr = data.qtyPerLot.split('|');
+            let qtyArr = data.qtyPerLot.split('|'); // Menggunakan qty murni fisik
             qtyArr.forEach(q => {
                 let parsedQ = parseFloat(q);
                 if (!isNaN(parsedQ) && parsedQ > 0) totalCompletedQty += parsedQ;
             });
         }
 
+        // Qty di WOC di-set ke jumlah murni fisik
         if (totalCompletedQty > 0) {
             newWoc.setValue({ fieldId: 'completedquantity', value: totalCompletedQty });
         } else {
@@ -760,7 +908,24 @@ define(['N/record', 'N/search', 'N/runtime'],
 
         if (data.qtyPerLot) newWoc.setValue({ fieldId: 'custbody_abj_pdt_qty_per_lot_woc', value: data.qtyPerLot });
         if (data.snLot) newWoc.setValue({ fieldId: 'custbody_abj_pdt_sn_main_prod_woc', value: data.snLot });
-        if (data.snBalance) newWoc.setValue({ fieldId: 'custbody_pdt_sn_balance_main_prod_woc', value: data.snBalance });
+        
+        // MENGHASILKAN STRING BALANCE PER LOT DENGAN DELIMITER AGAR INVENTORY DETAIL AMAN
+        if (data.qtyPerLot && data.snLot) {
+            let qArr = data.qtyPerLot.split('|');
+            let pArr = data.snLot.split('|');
+            let balArr = [];
+            
+            for(let i = 0; i < qArr.length; i++) {
+                let q = parseFloat(qArr[i]) || 0;
+                let p = parseFloat(pArr[i] !== undefined ? pArr[i] : pArr[0]) || 0;
+                let lotBalance = (q * p) / 100;
+                balArr.push(lotBalance.toFixed(2));
+            }
+            newWoc.setValue({ fieldId: 'custbody_pdt_sn_balance_main_prod_woc', value: balArr.join('|') });
+        } else if (data.snBalance) {
+            // Fallback jika tidak ada quantity
+            newWoc.setValue({ fieldId: 'custbody_pdt_sn_balance_main_prod_woc', value: data.snBalance });
+        }
 
         const startOpField = newWoc.getField({ fieldId: 'startoperation' });
         if (startOpField) {
@@ -788,7 +953,7 @@ define(['N/record', 'N/search', 'N/runtime'],
             newWoc.commitLine({ sublistId: 'operation' });
         }
 
-        setWocInventoryDetail(newWoc, data.item);
+        setWocInventoryDetail(newWoc, data.item, newWoId);
 
         return newWoc.save();
     };

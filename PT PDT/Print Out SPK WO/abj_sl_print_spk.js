@@ -252,7 +252,7 @@ function(render, search, record, log, file, http, config, format, email, runtime
         header += "</tr>";
         
         header += "<tr>";
-        header += "<td class='tg-headerlogo' style='width:30%; align:left;' colspan='2' rowspan='3'><img src='" + urlLogo + "' width='180' height='40'></img></td>";
+        header += "<td class='tg-headerlogo' style='width:30%; align:left;' colspan='2' rowspan='3'><img src='" + urlLogo + "' width='20%' height='20%'></img></td>";
         header += "<td></td>"
         header += "<td>Work Order "+ order + "</td>"
         header += "</tr>";

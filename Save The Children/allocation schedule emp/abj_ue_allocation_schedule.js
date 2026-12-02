@@ -18,11 +18,10 @@ define(['N/search', 'N/log', 'N/https', 'N/url', 'N/runtime', 'N/record', 'N/for
             
             var cekEmpType = newRecord.getValue('custentity_stc_employee_type');
             
-            // Jika employee type = 1 dan link allocation kurang dari 5
+            // Jika employee type = 1, jalankan validasi pembuatan allocation
+            // Pengecekan limit hardcode dihapus agar dinamis menyesuaikan data search
             if (cekEmpType == 1) {
-                if (linkAllocation.length < 5) {
-                    createAllocation(idRec, linkAllocation);
-                }
+                createAllocation(idRec, linkAllocation);
             }
         } catch(e) {
             log.error('error in afterSubmit', e);
@@ -43,14 +42,37 @@ define(['N/search', 'N/log', 'N/https', 'N/url', 'N/runtime', 'N/record', 'N/for
         var fullName = (fName + ' ' + lName).trim();
         var costCenter = recLoad.getValue('department');
 
-        // Mapping 5 pasang akun Source dan Destination
-        var masterMappings = [
-            { source: 608, destination: 58 },
-            { source: 609, destination: 130 },
-            { source: 615, destination: 384 },
-            { source: 616, destination: 385 },
-            { source: 613, destination: 380 }
-        ];
+        // 1. Ambil Mapping secara Dinamis dari Custom Record menggunakan Saved Search
+        var masterMappings = [];
+        var customrecord_mapping_account_allocationSearchObj = search.create({
+            type: "customrecord_mapping_account_allocation",
+            filters: [],
+            columns: [
+                search.createColumn({name: "custrecord_account_source"}),
+                search.createColumn({name: "custrecord_account_destination"})
+            ]
+        });
+
+        customrecord_mapping_account_allocationSearchObj.run().each(function(result) {
+            var sourceAcc = result.getValue("custrecord_account_source");
+            var destAcc = result.getValue("custrecord_account_destination");
+            
+            if (sourceAcc && destAcc) {
+                masterMappings.push({
+                    source: sourceAcc,
+                    destination: destAcc
+                });
+            }
+            return true;
+        });
+
+        log.debug('Dynamic Master Mappings', masterMappings);
+
+        // Jika tidak ada data mapping sama sekali di custom record, hentikan proses
+        if (masterMappings.length === 0) {
+            log.debug('Status', 'Tidak ada data di mapping account allocation.');
+            return;
+        }
 
         var usedDestAccounts = [];
         if (currentLinks.length > 0) {
@@ -80,7 +102,7 @@ define(['N/search', 'N/log', 'N/https', 'N/url', 'N/runtime', 'N/record', 'N/for
 
         // Jika ternyata semuanya sudah lengkap, hentikan proses untuk menghemat resource
         if (missingMappings.length === 0) {
-            log.debug('Status', 'Semua 5 Allocation Schedule sudah ter-create.');
+            log.debug('Status', 'Semua Allocation Schedule dari mapping sudah ter-create.');
             return;
         }
 
@@ -123,7 +145,7 @@ define(['N/search', 'N/log', 'N/https', 'N/url', 'N/runtime', 'N/record', 'N/for
             });
             
             recCreate.setValue({ fieldId : "name", value : recName });
-            recCreate.setValue({ fieldId : "frequency", value : "RUNBYBATCH" });
+            recCreate.setValue({ fieldId : "frequency", value : "MONTHLY" });
             recCreate.setValue({ fieldId : "remindforever", value : "T" });
             recCreate.setValue({ fieldId : "allocationmode", value : "DYNAMIC" });
             recCreate.setValue({ fieldId : "weightsource", value : 723 });
@@ -145,8 +167,6 @@ define(['N/search', 'N/log', 'N/https', 'N/url', 'N/runtime', 'N/record', 'N/for
             recCreate.selectNewLine({ sublistId : "allocationdestination" });
             recCreate.setCurrentSublistValue({ sublistId : "allocationdestination", fieldId : "account", value : accDesId });
             recCreate.setCurrentSublistValue({ sublistId : "allocationdestination", fieldId : "department", value : costCenter });
-            recCreate.setCurrentSublistValue({ sublistId : "allocationdestination", fieldId : "entity", value : idRec });
-            // Setup entity lagi (mengikuti original code anda)
             recCreate.setCurrentSublistValue({ sublistId : "allocationdestination", fieldId : "entity", value : idRec });
             recCreate.setCurrentSublistValue({ sublistId : "allocationdestination", fieldId : "class", value : "0" });
             recCreate.setCurrentSublistValue({ sublistId : "allocationdestination", fieldId : "cseg_stc_sof", value : "0" });

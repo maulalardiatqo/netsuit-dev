@@ -3,7 +3,7 @@
  * @NScriptType UserEventScript
  */
 
-define(['N/log'], (log) => {
+define(['N/log', 'N/search'], (log, search) => {
 
     const beforeSubmit = (context) => {
         try {
@@ -22,26 +22,42 @@ define(['N/log'], (log) => {
 
             // 2. Logic untuk ITEM RECEIPT (Subrecord di Sublist 'item')
             if (recType === 'itemreceipt') {
-                const lineCount = newRecord.getLineCount({ sublistId: 'item' });
+                const createdFromId = newRecord.getValue({ fieldId: 'createdfrom' });
+                let isTransferOrder = false;
 
-                for (let i = 0; i < lineCount; i++) {
-                    const hasInventoryDetail = newRecord.hasSublistSubrecord({
-                        sublistId: 'item',
-                        fieldId: 'inventorydetail',
-                        line: i
+                if (createdFromId) {
+                    const createdFromLookup = search.lookupFields({
+                        type: search.Type.TRANSACTION,
+                        id: createdFromId,
+                        columns: ['recordtype']
                     });
 
-                    if (hasInventoryDetail) {
-                        const inventoryDetailRec = newRecord.getSublistSubrecord({
+                    isTransferOrder = (createdFromLookup.recordtype === 'transferorder');
+                }
+                log.debug('isTransferOrder', isTransferOrder)
+                // Hanya jalankan jika BUKAN dari Transfer Order
+                if (!isTransferOrder) {
+                    const lineCount = newRecord.getLineCount({ sublistId: 'item' });
+
+                    for (let i = 0; i < lineCount; i++) {
+                        const hasInventoryDetail = newRecord.hasSublistSubrecord({
                             sublistId: 'item',
                             fieldId: 'inventorydetail',
                             line: i
                         });
 
-                        updateInventoryStatus(inventoryDetailRec, TARGET_STATUS_VALUE);
+                        if (hasInventoryDetail) {
+                            const inventoryDetailRec = newRecord.getSublistSubrecord({
+                                sublistId: 'item',
+                                fieldId: 'inventorydetail',
+                                line: i
+                            });
+
+                            updateInventoryStatus(inventoryDetailRec, TARGET_STATUS_VALUE);
+                        }
                     }
                 }
-            } 
+            }
             
             // 3. Logic untuk WORK ORDER COMPLETION (Subrecord di Header/Body)
             else if (recType === 'workordercompletion') {

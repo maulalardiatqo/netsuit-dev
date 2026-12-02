@@ -153,6 +153,10 @@ define(['N/search', 'N/log', 'N/https', 'N/url', 'N/runtime', 'N/record', 'N/for
                     
                     if (amount < 0) {
                         log.debug('Skip Grouping', 'Line ' + i + ' skipped because amount is negative: ' + amount);
+                        newRecord.setSublistValue({ sublistId: sublistId, fieldId: 'custcol_stc_approver_linetrx', line: i, value: '' });
+                        newRecord.setSublistValue({ sublistId: sublistId, fieldId: 'custcol_stc_approval_status_line', line: i, value: '' });
+                        newRecord.setSublistValue({ sublistId: sublistId, fieldId: 'custcol_stc_approver_fa', line: i, value: '' });
+                        newRecord.setSublistValue({ sublistId: sublistId, fieldId: 'custcol_stc_apprvl_sts_fa', line: i, value: '' });
                         continue; 
                     }
                     
@@ -324,7 +328,7 @@ define(['N/search', 'N/log', 'N/https', 'N/url', 'N/runtime', 'N/record', 'N/for
                 ["isinactive", "is", "F"]
             ];
             
-            // log.debug('useAccount', useAccount);
+            log.debug('useAccount', useAccount);
             
             if (groupLevel >= 2 && costCenter) filters.push("AND", ["custrecord_stc_bh_cost_center", "anyof", costCenter]);
             if (groupLevel === 3 && projectCode) filters.push("AND", ["custrecord_stc_bh_project_code", "anyof", projectCode]);
@@ -355,7 +359,7 @@ define(['N/search', 'N/log', 'N/https', 'N/url', 'N/runtime', 'N/record', 'N/for
             });
 
             const results = searchObj.run().getRange({ start: 0, end: 100 });
-            // log.debug('results', results);
+            log.debug('results', results);
             
             if (results && results.length > 0) {
                 for (let res of results) {
@@ -381,8 +385,6 @@ define(['N/search', 'N/log', 'N/https', 'N/url', 'N/runtime', 'N/record', 'N/for
         // Penyesuaian Eksekusi Pencarian
         // ====================================================================
         if (paramAccount) {
-            // Jika ada param account: coba cari beserta account (true), 
-            // jika gagal, coba fallback cari yang kosong (false)
             return runSearch(true) || runSearch(false);
         } else {
             // Jika tidak ada param account dari awal, langsung cari yang kosong (false)

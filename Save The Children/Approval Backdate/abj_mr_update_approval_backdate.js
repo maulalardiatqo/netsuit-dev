@@ -62,6 +62,7 @@ define(['N/search', 'N/record', 'N/runtime', 'N/log'], (search, record, runtime,
         // FUNGSI LAMA: Pencarian Custom Record untuk Line/Sublist
         // =====================================================================
         const addCustomRecordResults = (recType, dateField, fieldAppr, fieldApprFa, statusField, statusFieldFa) => {
+            log.debug('cek in cstom reccord searcch', {dateField :dateField, recType : recType, dateFrom : dateFrom, dateTo : dateTo, approverId : approverId})
             search.create({
                 type: recType,
                 filters: [
@@ -84,6 +85,7 @@ define(['N/search', 'N/record', 'N/runtime', 'N/log'], (search, record, runtime,
                 ],
                 columns: ['internalid']
             }).run().each(res => {
+                log.debug('res line', res)
                 results.push({
                     isCustomRecord: true,
                     isHeaderUpdate: false,
@@ -108,7 +110,7 @@ define(['N/search', 'N/record', 'N/runtime', 'N/log'], (search, record, runtime,
 
         addCustomRecordResults(
             'customrecord_tar_expenses', 
-            'custrecord_tar_e_id.custrecord_tar_date', 
+            'custrecord_tar_id_ter.custrecord_ter_date', 
             'custrecord_tare_approver', 
             'custrecord_tar_approver_fa', 
             'custrecord_tare_approval_status',      // Status Line
@@ -399,7 +401,8 @@ define(['N/search', 'N/record', 'N/runtime', 'N/log'], (search, record, runtime,
             } else if (data.isCustomRecord) {
                 const rec = record.load({ type: data.type, id: data.id, isDynamic: true });
                 let isChanged = false;
-
+                log.debug('data', data)
+                log.debug('targetApproverId custom record', targetApproverId)
                 if (rec.getValue(data.f1) == targetApproverId) {
                     rec.setValue(data.f1, delegationApproval);
                     isChanged = true;

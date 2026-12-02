@@ -9,7 +9,7 @@ define(["N/runtime", "N/log"], (runtime, log) => {
         if (context.type === context.UserEventType.VIEW) {
             var form = context.form;
             var rec = context.newRecord;
-            var cektype = rec.getValue('custbody_pdt_sales_type');
+            var cektype = rec.getValue('cseg_pdt_sales_segm');
             log.debug('cektype', cektype)
             if(cektype && cektype == '1'){
                 form.addButton({

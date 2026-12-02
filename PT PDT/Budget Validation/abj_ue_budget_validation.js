@@ -31,7 +31,7 @@ function(record, search, query, format, runtime) {
             context.UserEventType.CREATE,
             context.UserEventType.EDIT,
             context.UserEventType.COPY,
-            context.UserEventType.PAYBILLS // vendorbill specific
+            context.UserEventType.PAYBILLS
         ];
 
         if (!allowedContexts.includes(context.type)) return;
@@ -43,21 +43,16 @@ function(record, search, query, format, runtime) {
 
             if (!configRules) return;
 
-            log.debug('Starting Validation', `Type: ${recType}, ID: ${currentRecord.id}`);
-
-            // 1. Get Control Record Messages
             const controlRec = record.load({ type: 'customrecord_bm_budget_control', id: 1 });
             const warnLineMsg = controlRec.getValue('custrecord_bm_warn_line');
             const warnHeadMsg = controlRec.getValue('custrecord_bm_budget_head_msg');
 
-            // 2. Load Transaction Record
             const rec = record.load({ type: recType, id: currentRecord.id, isDynamic: false });
             const subsidiaryId = rec.getValue('subsidiary');
             const headerPeriod = rec.getValue('postingperiod');
             const tranDate = rec.getValue('trandate');
             let trandatePeriod = null;
 
-            // 3. Pre-fetch Accounts for Items (Bulk Search to save Governance)
             let itemIds = [];
             configRules.forEach(rule => {
                 if (rule.accountSource === 'item') {
@@ -75,14 +70,12 @@ function(record, search, query, format, runtime) {
             const itemAccountMap = itemIds.length > 0 ? getBulkItemAccounts(itemIds) : {};
             let hasWarning = false;
 
-            // 4. Process Lines
             configRules.forEach(rule => {
                 const lineCount = rec.getLineCount({ sublistId: rule.sublistId });
 
                 for (let i = 0; i < lineCount; i++) {
                     let amountCompare = parseFloat(rec.getSublistValue({ sublistId: rule.sublistId, fieldId: rule.amountField, line: i })) || 0;
                     
-                    // Fallback jika grossamt tidak ada di sublist tertentu
                     if (amountCompare === 0 && rule.amountField === 'grossamt') {
                         amountCompare = parseFloat(rec.getSublistValue({ sublistId: rule.sublistId, fieldId: 'amount', line: i })) || 0;
                     }
@@ -94,26 +87,38 @@ function(record, search, query, format, runtime) {
                     const periodId = rule.periodSource === 'trandate' ? trandatePeriod : headerPeriod;
                     const departmentId = rec.getSublistValue({ sublistId: rule.sublistId, fieldId: 'department', line: i });
                     const classId = rec.getSublistValue({ sublistId: rule.sublistId, fieldId: 'class', line: i });
+                    
+                    const budgPeriodId = rec.getSublistValue({ sublistId: rule.sublistId, fieldId: 'cseg_abj_budgperiod', line: i });
 
-                    if (!accountId || !periodId || !subsidiaryId) {
-                        log.debug('Skip Line', `Line ${i} missing parameter. Acc: ${accountId}, Per: ${periodId}, Sub: ${subsidiaryId}`);
+                    if (!accountId || !periodId || !subsidiaryId || !budgPeriodId) {
                         continue;
                     }
 
                     const budgetData = getBudgetConsumption({
                         postingPeriod: periodId,
+                        budgPeriod: budgPeriodId,
                         subsidiary: subsidiaryId,
                         account: accountId,
                         department: departmentId,
                         classId: classId
                     });
-
+                    log.debug('budgetData', budgetData)
+                    log.debug('budgetData.consumeAmount', budgetData.consumeAmount)
+                    log.debug('budgetData.remainingAmount', budgetData.remainingAmount)
+                    log.debug('rule.sublistId', rule.sublistId)
                     rec.setSublistValue({ sublistId: rule.sublistId, fieldId: 'custcol_abj_consume_amount', line: i, value: budgetData.consumeAmount });
+                    rec.setSublistValue({ sublistId: rule.sublistId, fieldId: 'custcol_bm_budgetamountconsumed', line: i, value: budgetData.consumeAmount });
                     rec.setSublistValue({ sublistId: rule.sublistId, fieldId: 'custcol_abj_remaining_amount', line: i, value: budgetData.remainingAmount });
                     rec.setSublistValue({ sublistId: rule.sublistId, fieldId: 'custcol_abj_budget_amount', line: i, value: budgetData.budgetAmount });
-
-                    if (amountCompare > budgetData.remainingAmount) {
+                    rec.setSublistValue({ sublistId: rule.sublistId, fieldId: 'custcol_bm_budgetamount', line: i, value: budgetData.budgetAmount });
+                    
+                    log.debug('amountCompare', amountCompare)
+                    log.debug('budgetData.remainingAmount', budgetData.remainingAmount)
+                    // if (amountCompare > budgetData.remainingAmount) {
+                    if( budgetData.remainingAmount < 0 ){
                         rec.setSublistValue({ sublistId: rule.sublistId, fieldId: 'custcol_abj_budget_warning', line: i, value: warnLineMsg });
+                        rec.setSublistValue({ sublistId: rule.sublistId, fieldId: 'custcol_bm_budgetwarning', line: i, value: warnLineMsg });
+                        
                         hasWarning = true;
                     } else {
                         rec.setSublistValue({ sublistId: rule.sublistId, fieldId: 'custcol_abj_budget_warning', line: i, value: '' });
@@ -121,17 +126,13 @@ function(record, search, query, format, runtime) {
                 }
             });
 
-            // 5. Update Header Warning
-            var dateCek = new Date();
-            log.debug('dateCek', dateCek)
             rec.setValue({ fieldId: 'custbody_abj_budget_warning_header', value: hasWarning ? warnHeadMsg : '' });
-            rec.setValue({ fieldId: 'custbody_abj_last_budget_check', value : new Date()})
-            // 6. Save Record
+            rec.setValue({ fieldId: 'custbody_abj_last_budget_check', value : new Date()});
+            
             rec.save({ enableSourcing: false, ignoreMandatoryFields: true });
-            log.debug('Process Complete', `Record saved with warning state: ${hasWarning}`);
 
         } catch (e) {
-            log.debug('Error in afterSubmit', e.message);
+            log.error('Error in afterSubmit', e.message);
         }
     }
 
@@ -141,7 +142,7 @@ function(record, search, query, format, runtime) {
 
     function getBulkItemAccounts(itemIds) {
         const accountMap = {};
-        const itemSearch = search.create({
+        search.create({
             type: search.Type.ITEM,
             filters: [['internalid', 'anyof', itemIds]],
             columns: [
@@ -151,14 +152,11 @@ function(record, search, query, format, runtime) {
                     formula: "CASE WHEN {type} = 'Inventory Item' THEN {assetaccount.id} ELSE {expenseaccount.id} END"
                 })
             ]
-        });
-
-        itemSearch.run().each(res => {
-            const accId = res.getValue(itemSearch.columns[1]);
+        }).run().each(res => {
+            const accId = res.getValue(res.columns[1]);
             if (accId) accountMap[res.id] = accId;
             return true;
         });
-
         return accountMap;
     }
 
@@ -166,7 +164,9 @@ function(record, search, query, format, runtime) {
         if (!dateObj) return null;
         
         const dateStr = format.format({ value: dateObj, type: format.Type.DATE });
-        const periodSearch = search.create({
+        let periodId = null;
+        
+        search.create({
             type: search.Type.ACCOUNTING_PERIOD,
             filters: [
                 ['startdate', 'onorbefore', dateStr], 'AND',
@@ -176,10 +176,7 @@ function(record, search, query, format, runtime) {
                 ['isyear', 'is', 'F']
             ],
             columns: ['internalid']
-        });
-
-        let periodId = null;
-        periodSearch.run().each(res => { 
+        }).run().each(res => { 
             periodId = res.id; 
             return false; 
         });
@@ -187,67 +184,61 @@ function(record, search, query, format, runtime) {
         return periodId;
     }
 
+    function getSearchTotal(searchId, dynamicFilters, amountColumnIndex = null, useFormulaCurrency = false) {
+        let total = 0;
+        try {
+            const loadedSearch = search.load({ id: searchId });
+            
+            // Tambahkan filter dinamis
+            let filters = loadedSearch.filters;
+            filters.push(search.createFilter({ name: 'subsidiary', operator: search.Operator.ANYOF, values: dynamicFilters.subsidiary }));
+            filters.push(search.createFilter({ name: 'account', operator: search.Operator.ANYOF, values: dynamicFilters.account }));
+            filters.push(search.createFilter({ name: 'cseg_abj_budgperiod', operator: search.Operator.ANYOF, values: dynamicFilters.budgPeriod }));
+            
+            if (dynamicFilters.department) {
+                filters.push(search.createFilter({ name: 'department', operator: search.Operator.ANYOF, values: dynamicFilters.department }));
+            }
+            if (dynamicFilters.classId) {
+                filters.push(search.createFilter({ name: 'class', operator: search.Operator.ANYOF, values: dynamicFilters.classId }));
+            }
+            loadedSearch.filters = filters;
+
+            // Identifikasi kolom jumlah
+            let targetColumn = null;
+            if (useFormulaCurrency) {
+                targetColumn = loadedSearch.columns.find(col => col.name === 'formulacurrency');
+            } else if (amountColumnIndex !== null) {
+                targetColumn = loadedSearch.columns[amountColumnIndex];
+            } else {
+                targetColumn = loadedSearch.columns.find(col => col.name === 'amount' && col.summary === 'SUM');
+            }
+
+            loadedSearch.run().each(result => {
+                if (targetColumn) {
+                    total += parseFloat(result.getValue(targetColumn)) || 0;
+                }
+                return true;
+            });
+        } catch (e) {
+            log.error(`Error loading search ${searchId}`, e.message);
+        }
+        return total;
+    }
+
     function getBudgetConsumption(options) {
-        const { postingPeriod, subsidiary, account, department, classId } = options;
+        const { postingPeriod, budgPeriod, subsidiary, account, department, classId } = options;
 
-        let amtPO = 0, amtActual = 0, amtPR = 0, budgetAmount = 0;
+        const filterParams = { subsidiary, account, budgPeriod, department, classId };
 
-        // 1. GET TRANSACTION AMOUNT (PO & ACTUAL)
-        let trxFilters = [
-            ["status", "noneof", "PurchOrd:A", "PurchReq:A", "PurchOrd:C", "PurchReq:C", "PurchReq:E", "PurchOrd:H", "PurchOrd:P", "PurchReq:H", "PurchReq:R"],
-            "AND", ["mainline", "is", "F"],
-            "AND", ["postingperiod", "anyof", postingPeriod],
-            "AND", ["subsidiary", "anyof", subsidiary],
-            "AND", ["account", "anyof", account]
-        ];
-        
-        if (department) trxFilters.push("AND", ["department", "anyof", department]);
-        if (classId) trxFilters.push("AND", ["class", "anyof", classId]);
-
-        const trxSearch = search.create({
-            type: "transaction",
-            filters: trxFilters,
-            columns: [
-                search.createColumn({ name: "formulacurrency", summary: "SUM", formula: "CASE WHEN {recordType}='purchaseorder' THEN {amount} ELSE 0 END" }),
-                search.createColumn({ name: "formulacurrency", summary: "SUM", formula: "CASE WHEN {posting} = 'T' THEN {amount} ELSE 0 END" })
-            ]
-        });
-        
-        trxSearch.run().each(result => {
-            amtPO = parseFloat(result.getValue(trxSearch.columns[0])) || 0;
-            amtActual = parseFloat(result.getValue(trxSearch.columns[1])) || 0;
-            return true;
-        });
-
-        // 2. GET PR AMOUNT
-        let prFilters = [
-            ["status", "noneof", "PurchReq:A", "PurchReq:C", "PurchReq:E", "PurchReq:H", "PurchReq:R"],
-            "AND", ["mainline", "is", "F"],
-            "AND", ["postingperiod", "anyof", postingPeriod],
-            "AND", ["subsidiary", "anyof", subsidiary],
-            "AND", ["account", "anyof", account]
-        ];
-
-        if (department) prFilters.push("AND", ["department", "anyof", department]);
-        if (classId) prFilters.push("AND", ["class", "anyof", classId]);
-
-        const prSearch = search.create({
-            type: "purchaserequisition",
-            filters: prFilters,
-            columns: [
-                search.createColumn({ name: "amount", join: "applyingTransaction", summary: "SUM" }),
-                search.createColumn({ name: "estimatedamount", summary: "MAX" })
-            ]
-        });
-
-        prSearch.run().each(result => {
-            const amtPOinPR = parseFloat(result.getValue(prSearch.columns[0])) || 0;
-            const estAmt = parseFloat(result.getValue(prSearch.columns[1])) || 0;
-            amtPR += (estAmt - amtPOinPR);
-            return true;
-        });
-
-        // 3. GET BUDGET AMOUNT (SUITEQL)
+        const amtPR = getSearchTotal('customsearch722', filterParams, null, true);
+        log.debug('amtPR', amtPR)
+        const amtPO = getSearchTotal('customsearch721', filterParams, null, true);
+        log.debug('amtPO', amtPO)
+        const amtOther = getSearchTotal('customsearch744', filterParams);
+        log.debug('amtOther', amtOther)
+        const amtActual = getSearchTotal('customsearch747', filterParams);
+        log.debug('amtActual', amtActual)
+        let budgetAmount = 0;
         const periodLookup = search.lookupFields({
             type: search.Type.ACCOUNTING_PERIOD,
             id: postingPeriod,
@@ -283,10 +274,11 @@ function(record, search, query, format, runtime) {
             }
         }
 
-        // 4. KALKULASI FINAL
-        const consumeAmount = amtPR + amtPO + amtActual;
+        // 6. KALKULASI FINAL
+        const consumeAmount = amtPR + amtPO + amtOther + amtActual;
+        log.debug('consumeAmount', consumeAmount)
         const remainingAmount = budgetAmount - consumeAmount;
-
+        log.debug('remainingAmount', remainingAmount)
         return { budgetAmount, consumeAmount, remainingAmount };
     }
 

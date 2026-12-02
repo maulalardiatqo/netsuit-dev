@@ -1,5 +1,5 @@
 /**
- * @NApiVersion 2.x
+ * @NApiVersion 2.1
  * @NScriptType clientscript
  */
 define(['N/currentRecord', 'N/ui/dialog', 'N/log'], function(currentRecord, dialog, log) {
@@ -10,11 +10,13 @@ define(['N/currentRecord', 'N/ui/dialog', 'N/log'], function(currentRecord, dial
             var currentRec = currentRecord.get();
             var cekCustomForm = currentRec.getValue('customform');
             var cekType = currentRec.getValue('type');
+            console.log('cekType', cekType)
             var customLink = ""
             if(cekType == 'custinvc'){
-                customLink = document.getElementById('custom388lnk');
+                console.log('customLink invoice', customLink)
             }else{
                 customLink = document.getElementById('custom388lnk');
+                console.log('customLink bill', customLink)
             }   
             
             if (customLink) {
@@ -22,7 +24,7 @@ define(['N/currentRecord', 'N/ui/dialog', 'N/log'], function(currentRecord, dial
             }
 
             var isAnyTrue = checkAnyTrueLine('item') || checkAnyTrueLine('expense');
-
+            console.log('isAnyTrue', isAnyTrue)
             if (customLink) {
                 customLink.style.display = isAnyTrue ? 'block' : 'none';
             }
@@ -64,7 +66,7 @@ define(['N/currentRecord', 'N/ui/dialog', 'N/log'], function(currentRecord, dial
         var currentRec = currentRecord.get();
         var cekType = currentRec.getValue('type');
         if(cekType == 'custinvc'){
-            customLink = document.getElementById('custom388lnk');
+            customLink = document.getElementById('custom389lnk');
         }else{
             customLink = document.getElementById('custom388lnk');
         } 

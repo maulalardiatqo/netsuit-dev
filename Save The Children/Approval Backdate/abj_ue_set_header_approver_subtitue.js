@@ -131,6 +131,7 @@ define(['N/record', 'N/search', 'N/format', 'N/log'], (record, search, format, l
 
             // 4. Submit perubahan sekaligus (hemat governance unit)
             if (Object.keys(payload).length > 0) {
+                log.debug('payload', payload)
                 record.submitFields({
                     type: rec.type,
                     id: rec.id,

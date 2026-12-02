@@ -124,6 +124,9 @@ function (runtime, log, url, currentRecord, currency, record, search, message, d
                         qty : recLoad.getSublistValue({ sublistId : 'recmachcustrecord_tori_id', fieldId : 'custrecord_tor_quantity', line : i }),
                         uom : recLoad.getSublistValue({ sublistId : 'recmachcustrecord_tori_id', fieldId : 'custrecord_tor_uom', line : i }),
                         vendor : recLoad.getSublistValue({ sublistId : 'recmachcustrecord_tori_id', fieldId : 'custrecord_tor_rpv_vendor', line : i}),
+                        torLineId : recLoad.getSublistValue({ sublistId : 'recmachcustrecord_tori_id', fieldId : 'custrecord_stc_torlineid', line : i}),
+                        torLocation : recLoad.getSublistValue({ sublistId : 'recmachcustrecord_tori_id', fieldId : 'custrecord_stc_torlocationline', line : i}),
+                        torExpDate : recLoad.getSublistValue({ sublistId : 'recmachcustrecord_tori_id', fieldId : 'custrecord_stc_torexpdateline', line : i}),
                         idLine : idLine
                     };
 
