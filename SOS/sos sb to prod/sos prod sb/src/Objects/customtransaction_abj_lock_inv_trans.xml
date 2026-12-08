@@ -1,0 +1,27 @@
+<customtransactiontype scriptid="customtransaction_abj_lock_inv_trans">
+  <aidescription></aidescription>
+  <cancloseorder>F</cancloseorder>
+  <isposting>F</isposting>
+  <isvoidable>F</isvoidable>
+  <name>Lock Inventory Transaction</name>
+  <showstatus>F</showstatus>
+  <transactionstyle>HEADER_ONLY</transactionstyle>
+  <segments>
+    <classposition>NONE</classposition>
+    <departmentposition>NONE</departmentposition>
+    <locationposition>NONE</locationposition>
+  </segments>
+  <permissions>
+    <permission>
+      <permittedlevel>FULL</permittedlevel>
+      <permittedrole>ADMINISTRATOR</permittedrole>
+    </permission>
+  </permissions>
+  <links>
+    <link>
+      <linkcategory>BASICSETUPACCOUNTING</linkcategory>
+      <linklabel>Lock Inventory Transaction</linklabel>
+      <linktasktype>LIST</linktasktype>
+    </link>
+  </links>
+</customtransactiontype>

@@ -4,16 +4,47 @@
  */
 define(['N/search', 'N/log'], (search, log) => {
 
-    const fieldChanged = (scriptContext) => {
-        const { currentRecord, fieldId } = scriptContext;
+    let cachedBomRevId = null;
+    let cachedBomData = {};
 
-        if (fieldId !== 'billofmaterialsrevision') {
-            return;
+    const getBomData = (bomRevId) => {
+        if (cachedBomRevId === bomRevId && Object.keys(cachedBomData).length > 0) {
+            return cachedBomData;
         }
 
+        const bomData = {};
+        const bomrevisionSearchObj = search.create({
+            type: 'bomrevision',
+            filters: [
+                ['internalid', 'anyof', bomRevId]
+            ],
+            columns: [
+                search.createColumn({ name: 'item', join: 'component' }),
+                search.createColumn({ name: 'quantity', join: 'component' })
+            ]
+        });
+
+        bomrevisionSearchObj.run().each((result) => {
+            const item = result.getValue({ name: 'item', join: 'component' });
+            const quantity = parseFloat(result.getValue({ name: 'quantity', join: 'component' })) || 0;
+
+            if (item && quantity > 0) {
+                bomData[item] = quantity;
+            }
+            return true;
+        });
+
+        cachedBomRevId = bomRevId;
+        cachedBomData = bomData;
+        return bomData;
+    };
+
+    const calculateBuildableQty = (currentRecord) => {
         const bomRevId = currentRecord.getValue({ fieldId: 'billofmaterialsrevision' });
-        
+
         if (!bomRevId) {
+            cachedBomRevId = null;
+            cachedBomData = {};
             currentRecord.setValue({
                 fieldId: 'custbody_abj_pdt_buildable_qty',
                 value: '',
@@ -22,28 +53,7 @@ define(['N/search', 'N/log'], (search, log) => {
             return;
         }
 
-        const bomrevisionSearchObj = search.create({
-            type: "bomrevision",
-            filters: [
-                ["internalid", "anyof", bomRevId]
-            ],
-            columns: [
-                search.createColumn({ name: "item", join: "component" }),
-                search.createColumn({ name: "quantity", join: "component" })
-            ]
-        });
-
-        const bomData = {};
-        bomrevisionSearchObj.run().each((result) => {
-            const item = result.getValue({ name: "item", join: "component" });
-            const quantity = parseFloat(result.getValue({ name: "quantity", join: "component" })) || 0;
-            
-            if (item && quantity > 0) {
-                bomData[item] = quantity;
-            }
-            return true;
-        });
-
+        const bomData = getBomData(bomRevId);
         if (Object.keys(bomData).length === 0) {
             return;
         }
@@ -53,12 +63,20 @@ define(['N/search', 'N/log'], (search, log) => {
         let hasMatchedItem = false;
 
         for (let i = 0; i < lineCount; i++) {
-            const sublistItem = currentRecord.getSublistValue({ sublistId: 'item', fieldId: 'item', line: i });
-            const qtyOnHand = parseFloat(currentRecord.getSublistValue({ sublistId: 'item', fieldId: 'quantityonhand', line: i })) || 0;
+            const sublistItem = currentRecord.getSublistValue({
+                sublistId: 'item',
+                fieldId: 'item',
+                line: i
+            });
+            const qtyOnHand = parseFloat(currentRecord.getSublistValue({
+                sublistId: 'item',
+                fieldId: 'quantityonhand',
+                line: i
+            })) || 0;
 
             if (bomData[sublistItem]) {
                 const bomQty = bomData[sublistItem];
-                const calculatedQty = Math.floor(qtyOnHand / bomQty); 
+                const calculatedQty = Math.floor(qtyOnHand / bomQty);
                 log.debug('calculatedQty', calculatedQty);
 
                 if (calculatedQty < minQty) {
@@ -70,14 +88,27 @@ define(['N/search', 'N/log'], (search, log) => {
 
         log.debug('hasMatchedItem', hasMatchedItem);
 
-        if (hasMatchedItem) {
-            currentRecord.setValue({
-                fieldId: 'custbody_abj_pdt_buildable_qty',
-                value: minQty,
-                ignoreFieldChange: true
-            });
+        currentRecord.setValue({
+            fieldId: 'custbody_abj_pdt_buildable_qty',
+            value: hasMatchedItem ? minQty : '',
+            ignoreFieldChange: true
+        });
+    };
+
+    const fieldChanged = (scriptContext) => {
+        if (scriptContext.fieldId === 'billofmaterialsrevision') {
+            calculateBuildableQty(scriptContext.currentRecord);
         }
     };
 
-    return { fieldChanged };
+    const sublistChanged = (scriptContext) => {
+        if (scriptContext.sublistId === 'item') {
+            calculateBuildableQty(scriptContext.currentRecord);
+        }
+    };
+
+    return {
+        fieldChanged,
+        sublistChanged
+    };
 });

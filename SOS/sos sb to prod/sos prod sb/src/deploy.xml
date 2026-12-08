@@ -1,0 +1,58 @@
+<deploy>
+    <configuration>
+        <path>~/AccountConfiguration/*</path>
+    </configuration>
+    <files>
+        <path>~/FileCabinet/*</path>
+    </files>
+    <objects>
+        <!-- 1. Custom Subtabs (Wadah UI - Harus paling atas) -->
+        <path>~/Objects/customlist1506.xml</path>
+        <path>~/Objects/customlist_abj_lock_status.xml</path>
+        <path>~/Objects/custtab_372_9484296_sb1_943.xml</path>
+        <path>~/Objects/custtab_373_9484296_sb1_313.xml</path>
+        <path>~/Objects/custtab_374_9484296_sb1_296.xml</path>
+        <path>~/Objects/custtab_375_9484296_sb1_934.xml</path>
+
+        <!-- 2. Custom Records & Custom Transactions -->
+        <path>~/Objects/customrecord_abj_cash_receipt_journal.xml</path>
+        <path>~/Objects/customrecord1505.xml</path>
+        <path>~/Objects/customtransaction_sos_cbr_history.xml</path>
+        <path>~/Objects/customtransaction_abj_lock_inv_trans.xml</path>
+        <path>~/Objects/customtransaction_abj_recon_bank_outlet.xml</path>
+
+        <!-- 3. Transaction Body Custom Fields (Field Mandiri & Referensi) -->
+        <path>~/Objects/custbody5.xml</path>
+        <path>~/Objects/custbody_link_transaction_wms.xml</path>
+        <path>~/Objects/custbody_abj_date_to_recon.xml</path>
+        <path>~/Objects/custbody_abj_outlet.xml</path>
+        <path>~/Objects/custbody_abj_bank_account_receipt.xml</path>
+        <path>~/Objects/custbody_abj_cash_sales_to_recon.xml</path>
+        <path>~/Objects/custbody_abj_cs_reconciled.xml</path>
+        <path>~/Objects/custbody_abj_payment_cashsales.xml</path>
+        <path>~/Objects/custbody_abj_recon_transaction.xml</path>
+        <path>~/Objects/custbody_abj_id_customer_payment.xml</path>
+        <path>~/Objects/custbody_abj_id_link_reconciliation.xml</path>
+        <path>~/Objects/custbody_abj_link_journal_entry.xml</path>
+        <path>~/Objects/custbody_abj_log_script.xml</path>
+        <path>~/Objects/custbody_abj_total_bank_amount.xml</path>
+        <path>~/Objects/custbody_abj_total_cash_sales_amount.xml</path>
+        <path>~/Objects/custbody_abj_total_cross_account_bank.xml</path>
+        <path>~/Objects/custbody_abj_total_rek_koran.xml</path>
+        <path>~/Objects/custbody_abj_lock_period.xml</path>
+        <path>~/Objects/custbody_abj_lock_status.xml</path>
+        <path>~/Objects/custbody_abj_lock_trans_id_parent.xml</path>
+        <path>~/Objects/custbody_abj_trans_type_lock.xml</path>
+        <path>~/Objects/custbody_abj_lock_reopen_action.xml</path>
+        <path>~/Objects/custbody_abj_lock_reopen_reason.xml</path>
+
+        <!-- 4. Transaction Body Custom Field Kalkulasi / Selisih -->
+        <path>~/Objects/custbody_abj_difference_reconciliation.xml</path>
+
+        <!-- 5. Transaction Form (Wajib paling bawah) -->
+        <path>~/Objects/custform_192_9484296_sb1_741.xml</path>
+    </objects>
+    <translationimports>
+        <path>~/Translations/*</path>
+    </translationimports>
+</deploy>

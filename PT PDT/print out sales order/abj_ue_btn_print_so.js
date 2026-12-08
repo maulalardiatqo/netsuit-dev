@@ -12,7 +12,7 @@ define(["N/runtime", "N/log"], (runtime, log) => {
             var cektype = rec.getValue('cseg_pdt_sales_segm');
             log.debug('cektype', cektype)
             var status = rec.getValue('status');
-            if(status == 'Billed' || status == 'Pending Fulfillment' || status == 'Pending Billing/Partially Fulfilled'){
+            if(status == 'Billed' || status == 'Pending Fulfillment' || status == 'Pending Billing/Partially Fulfilled' || status == 'Partially Fulfilled'){
                 if(cektype && cektype == '1'){
                     form.addButton({
                         id: 'custpage_button_print_so_expert',

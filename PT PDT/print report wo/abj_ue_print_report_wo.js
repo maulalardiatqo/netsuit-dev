@@ -17,7 +17,7 @@ define(["N/runtime", "N/log", "N/search"], (runtime, log, search) => {
             type: "manufacturingoperationtask",
             filters:
             [
-                ["status","anyof","PROGRESS","NOTSTART"], 
+                ["status","anyof","PROGRESS","COMPLETE"], 
                 "AND", 
                 ["workorder","anyof",idRec]
             ],
@@ -35,6 +35,7 @@ define(["N/runtime", "N/log", "N/search"], (runtime, log, search) => {
                 });
             return true;
             });
+            log.debug('manufWoC', manufWoC)
             if(manufWoC == 1503 || manufWoC == 2208){
                 forLabel = 'Furnace'
             }else if( manufWoC == 2209){

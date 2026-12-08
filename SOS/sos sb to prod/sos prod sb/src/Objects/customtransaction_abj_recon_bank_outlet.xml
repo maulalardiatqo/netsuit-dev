@@ -1,0 +1,31 @@
+<customtransactiontype scriptid="customtransaction_abj_recon_bank_outlet">
+  <aidescription></aidescription>
+  <cancloseorder>F</cancloseorder>
+  <isposting>T</isposting>
+  <isvoidable>T</isvoidable>
+  <name>Reconciliation Bank Outlet</name>
+  <showstatus>F</showstatus>
+  <transactionstyle>JOURNAL</transactionstyle>
+  <segments>
+    <classposition>NONE</classposition>
+    <departmentposition>NONE</departmentposition>
+    <locationposition>NONE</locationposition>
+  </segments>
+  <permissions>
+    <permission>
+      <permittedlevel>FULL</permittedlevel>
+      <permittedrole>ADMINISTRATOR</permittedrole>
+    </permission>
+    <permission>
+      <permittedlevel>EDIT</permittedlevel>
+      <permittedrole>[scriptid=customrole_sos_finance_accounting_manage]</permittedrole>
+    </permission>
+  </permissions>
+  <links>
+    <link>
+      <linkcategory>BASICTRANSACTIONSFINANCIAL</linkcategory>
+      <linklabel>Reconciliation Bulk Bank Store</linklabel>
+      <linktasktype>LIST</linktasktype>
+    </link>
+  </links>
+</customtransactiontype>

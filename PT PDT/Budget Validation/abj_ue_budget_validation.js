@@ -40,9 +40,9 @@ function(record, search, query, format, runtime) {
             const currentRecord = context.newRecord;
             const recType = currentRecord.type;
             const configRules = transactionConfig[recType];
-
+            log.debug('configRules', configRules)
             if (!configRules) return;
-
+            log.debug('masuk')
             const controlRec = record.load({ type: 'customrecord_bm_budget_control', id: 1 });
             const warnLineMsg = controlRec.getValue('custrecord_bm_warn_line');
             const warnHeadMsg = controlRec.getValue('custrecord_bm_budget_head_msg');
@@ -89,7 +89,7 @@ function(record, search, query, format, runtime) {
                     const classId = rec.getSublistValue({ sublistId: rule.sublistId, fieldId: 'class', line: i });
                     
                     const budgPeriodId = rec.getSublistValue({ sublistId: rule.sublistId, fieldId: 'cseg_abj_budgperiod', line: i });
-
+                    log.debug('data', {accountId : accountId, subsidiaryId : subsidiaryId, budgPeriodId : budgPeriodId})
                     if (!accountId || !periodId || !subsidiaryId || !budgPeriodId) {
                         continue;
                     }

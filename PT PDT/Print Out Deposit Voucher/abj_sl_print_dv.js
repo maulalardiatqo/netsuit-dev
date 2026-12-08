@@ -18,14 +18,16 @@ function(render, search, record, log, file, http, config, format, email, runtime
             cellPadding: '3px 5px',
             metaPadding: '2px 6px',
             headerHeight: '15.5%',
-            footerHeight: '16.5%',
+            footerHeight: '12%',
             logoWidth: '24%',
-            minTableBodyHeight: 565,
-            lineEstHeight: 15,
+            minTableBodyHeight: 715,
+            tableHeaderHeightEst: 24,
+            baseRowPadding: 7,
+            lineEstHeight: 11.5,
+            charsPerLine: { accName: 36, memo: 30, dept: 12 },
             sayBoxHeight: '24px',
-            memoLabelWidth: '36px',
-            memoBoxHeight: '64px',
-            sigSpaceHeight: '48px',
+            memoBoxHeight: '76px',
+            sigSpaceHeight: '46px',
             sigMarginTop: '6px',
             sigLine: '(_____________)'
         },
@@ -41,14 +43,16 @@ function(render, search, record, log, file, http, config, format, email, runtime
             cellPadding: '1.5px 2.5px',
             metaPadding: '1.5px 4px',
             headerHeight: '17.5%',
-            footerHeight: '18.5%',
+            footerHeight: '13%',
             logoWidth: '24%',
-            minTableBodyHeight: 355,
-            lineEstHeight: 11,
+            minTableBodyHeight: 478,
+            tableHeaderHeightEst: 18,
+            baseRowPadding: 4,
+            lineEstHeight: 8.5,
+            charsPerLine: { accName: 34, memo: 28, dept: 11 },
             sayBoxHeight: '18px',
-            memoLabelWidth: '28px',
-            memoBoxHeight: '45px',
-            sigSpaceHeight: '34px',
+            memoBoxHeight: '54px',
+            sigSpaceHeight: '32px',
             sigMarginTop: '4px',
             sigLine: '(____________)'
         }
@@ -265,12 +269,13 @@ function(render, search, record, log, file, http, config, format, email, runtime
 
             const rawAccName = result.getValue({ name: "name", join: "account" }) || '';
             const rawMemo = result.getValue({ name: "memo" }) || '';
+            const rawDept = result.getText({ name: "department" }) || '';
 
             const accNumber = escapeXmlSymbols(result.getValue({ name: "number", join: "account" })) || '';
             const accName = escapeXmlSymbols(rawAccName);
             const amount = parseFloat(result.getValue({ name: "amount" })) || 0;
             const memo = escapeXmlSymbols(rawMemo);
-            const departmentName = escapeXmlSymbols(result.getText({ name: "department" })) || '';
+            const departmentName = escapeXmlSymbols(rawDept);
 
             sumLineAmount += amount;
 
@@ -280,7 +285,12 @@ function(render, search, record, log, file, http, config, format, email, runtime
                 amount: amount,
                 memo: memo,
                 departmentName: departmentName,
-                estLines: Math.max(1, Math.ceil(rawAccName.length / 32), Math.ceil(rawMemo.length / 28))
+                estLines: Math.max(
+                    1,
+                    Math.ceil(rawAccName.length / layout.charsPerLine.accName),
+                    Math.ceil(rawMemo.length / layout.charsPerLine.memo),
+                    Math.ceil(rawDept.length / layout.charsPerLine.dept)
+                )
             });
 
             return true;
@@ -338,7 +348,6 @@ function(render, search, record, log, file, http, config, format, email, runtime
             ? "<img src='" + urlLogo + "' width='" + layout.logoWidth + "' height='" + layout.logoWidth + "'></img>"
             : "";
 
-        // ================= HEADER (Persentase Kolom: 25% | 25% | 10% | 15% | 10% | 15%) =================
         // ================= HEADER (Logo Kiri 50% | Judul & Kotak Metadata Kanan 50%) =================
         let header = "<table class='tg' width='100%' style='table-layout:fixed; font-size:" + layout.headerFont + ";'>";
         header += "<tbody>";
@@ -347,7 +356,6 @@ function(render, search, record, log, file, http, config, format, email, runtime
         header += "<td style='width:25%; padding:0;'></td>";
         header += "<td style='width:50%; vertical-align:top; padding:0;'>";
 
-        // Nested Table untuk Judul & Kotak Metadata (Tanpa <div> & Garis Solid Rapi)
         header += "<table class='tg-round' width='100%' style='table-layout:fixed; font-size:" + layout.headerFont + ";'>";
         header += "<tbody>";
         header += "<tr>";
@@ -398,7 +406,7 @@ function(render, search, record, log, file, http, config, format, email, runtime
         header += "</tbody>";
         header += "</table>";
 
-        // ================= BODY: FULL-HEIGHTMAIN TABLE (Persentase Kolom: 20% | 30% | 15% | 25% | 10%) =================
+        // ================= BODY: FULL-HEIGHT MAIN TABLE (Persentase Kolom: 20% | 30% | 15% | 25% | 10%) =================
         let body = "<table class='tg-round' width='100%' style='table-layout:fixed; font-size:" + layout.tableFont + ";'>";
         body += "<tbody>";
 
@@ -410,21 +418,21 @@ function(render, search, record, log, file, http, config, format, email, runtime
         body += "<td style='width:10%; border:1px solid black; border-top-right-radius:6px; padding:" + layout.cellPadding + "; text-align:center; align:center; font-weight:bold;'>Department</td>";
         body += "</tr>";
 
-        let totalEstLines = 0;
+        let estimatedUsed = layout.tableHeaderHeightEst;
         allDataLine.forEach(data => {
-            totalEstLines += data.estLines;
+            estimatedUsed += layout.baseRowPadding + (data.estLines * layout.lineEstHeight);
+
             body += "<tr>";
             body += "<td style='border-left:1px solid black; padding:" + layout.cellPadding + "; vertical-align:top;'>" + data.accNumber + "</td>";
             body += "<td style='border-left:1px solid black; padding:" + layout.cellPadding + "; vertical-align:top;'>" + data.accName + "</td>";
-            body += "<td style='border-left:1px solid black; padding:" + layout.cellPadding + "; text-align:right; align:right; white-space:nowrap; vertical-align:top;'>" + currPrefix + formatCurrency(data.amount) + "</td>";
+            body += "<td style='border-left:1px solid black; padding:" + layout.cellPadding + "; text-align:right; align:right; white-space:nowrap; vertical-align:top;'>" + currPrefix + formatCurrency(Math.abs(data.amount)) + "</td>";
             body += "<td style='border-left:1px solid black; padding:" + layout.cellPadding + "; vertical-align:top;'>" + data.memo + "</td>";
             body += "<td style='border-left:1px solid black; border-right:1px solid black; padding:" + layout.cellPadding + "; vertical-align:top;'>" + data.departmentName + "</td>";
             body += "</tr>";
         });
 
-        // Spacer Row memanjangkan garis tabel hingga rapat ke bagian footer
-        const estimatedUsed = (totalEstLines * layout.lineEstHeight) + (allDataLine.length * 6);
-        const spacerHeight = Math.max(12, layout.minTableBodyHeight - estimatedUsed);
+        // Spacer Row (memanjangkan garis tabel hingga menyisakan jarak tipis dengan footer)
+        const spacerHeight = Math.max(10, Math.round(layout.minTableBodyHeight - estimatedUsed));
 
         body += "<tr style='height:" + spacerHeight + "px;'>";
         body += "<td style='border-left:1px solid black; border-bottom:1px solid black; border-bottom-left-radius:6px;'></td>";
@@ -445,12 +453,11 @@ function(render, search, record, log, file, http, config, format, email, runtime
         // KOLOM KIRI (52%): Kotak Say + 4 Kolom Tanda Tangan (25% | 25% | 25% | 25%)
         footer += "<td style='width:52%; vertical-align:top; padding:0;'>";
 
-        // 1. Kotak Say
+        // 1. Kotak Say (Say di dalam border & ditarik penuh 100%)
         footer += "<table class='tg-round' style='table-layout:fixed; width:100%; font-size:" + layout.summaryFont + ";'>";
         footer += "<tbody>";
         footer += "<tr>";
-        footer += "<td style='width:10%; font-weight:bold; vertical-align:top; padding:2px 0;'>Say</td>";
-        footer += "<td style='width:90%; border:1px solid black; border-radius:5px; padding:2px 6px; height:" + layout.sayBoxHeight + "; vertical-align:top;'>: " + amountToWordsEN(totalAmount) + "</td>";
+        footer += "<td style='width:100%; border:1px solid black; border-radius:5px; padding:3px 6px; height:" + layout.sayBoxHeight + "; vertical-align:top;'><span style='font-weight:bold;'>Say :</span> " + amountToWordsEN(totalAmount) + "</td>";
         footer += "</tr>";
         footer += "</tbody>";
         footer += "</table>";
@@ -479,7 +486,7 @@ function(render, search, record, log, file, http, config, format, email, runtime
         // PEMISAH TENGAH (2%)
         footer += "<td style='width:2%; padding:0;'></td>";
 
-        // KOLOM KANAN (46%): Kotak Total Deposit + Kotak Memo (Cutout Label)
+        // KOLOM KANAN (46%): Kotak Total Deposit + Kotak Memo
         footer += "<td style='width:46%; vertical-align:top; padding:0;'>";
 
         // 1. Kotak Total Deposit
@@ -492,16 +499,11 @@ function(render, search, record, log, file, http, config, format, email, runtime
         footer += "</tbody>";
         footer += "</table>";
 
-        // 2. Kotak Memo (Cutout Label pada Border Atas)
+        // 2. Kotak Memo (Memo di dalam border penuh)
         footer += "<table class='tg-round' style='table-layout:fixed; width:100%; font-size:" + layout.summaryFont + "; margin-top:5px;'>";
         footer += "<tbody>";
         footer += "<tr>";
-        footer += "<td style='width:12px; height:5px; border-top:1px solid black; border-left:1px solid black; border-top-left-radius:5px; padding:0;'></td>";
-        footer += "<td style='width:" + layout.memoLabelWidth + "; font-weight:bold; white-space:nowrap; padding:0 3px; vertical-align:middle; line-height:1;'>Memo</td>";
-        footer += "<td style='border-top:1px solid black; border-right:1px solid black; border-top-right-radius:5px; padding:0;'></td>";
-        footer += "</tr>";
-        footer += "<tr>";
-        footer += "<td colspan='3' style='border-left:1px solid black; border-right:1px solid black; border-bottom:1px solid black; border-bottom-left-radius:5px; border-bottom-right-radius:5px; padding:2px 6px 4px 6px; height:" + layout.memoBoxHeight + "; vertical-align:top;'>" + memoMain + "</td>";
+        footer += "<td style='width:100%; border:1px solid black; border-radius:5px; padding:3px 6px; height:" + layout.memoBoxHeight + "; vertical-align:top;'><span style='font-weight:bold;'>Memo :</span> " + memoMain + "</td>";
         footer += "</tr>";
         footer += "</tbody>";
         footer += "</table>";
@@ -521,7 +523,7 @@ function(render, search, record, log, file, http, config, format, email, runtime
         xml += "<macro id=\"nlfooter\">" + footer + "</macro>";
         xml += "</macrolist>";
         xml += "</head>";
-        xml += "<body font-size='" + layout.baseFont + "' style='font-family: Tahoma,sans-serif; height: " + layout.height + "; width: " + layout.width + "; margin-top:5px; margin-bottom:10px; padding-top:5px;' header='nlheader' header-height='" + layout.headerHeight + "' footer='nlfooter' footer-height='" + layout.footerHeight + "'>";
+        xml += "<body font-size='" + layout.baseFont + "' style='font-family: Tahoma,sans-serif; height: " + layout.height + "; width: " + layout.width + "; margin-top:5px; margin-bottom:5px; padding-top:5px; padding-bottom:0px;' header='nlheader' header-height='" + layout.headerHeight + "' footer='nlfooter' footer-height='" + layout.footerHeight + "'>";
         xml += body;
         xml += "\n</body>\n</pdf>";
 

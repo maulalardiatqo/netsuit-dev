@@ -14,6 +14,20 @@ define(['N/record', 'N/search', 'N/log', 'N/task'], (record, search, log, task) 
     const ADJUSTMENT_TYPE_QC = 6;
     const ADJUSTMENT_ACCOUNT_ID = 467;
 
+    const BATCH_BTS_SEARCH_TYPE = {
+        AB: 'AB',
+        WO: 'WO'
+    };
+
+    const BATCH_BTS_CONFIG_MAP = {
+        '125': BATCH_BTS_SEARCH_TYPE.AB,
+        '124': BATCH_BTS_SEARCH_TYPE.AB,
+        '123': BATCH_BTS_SEARCH_TYPE.AB,
+        '121': BATCH_BTS_SEARCH_TYPE.WO,
+        '120': BATCH_BTS_SEARCH_TYPE.WO,
+        '122': BATCH_BTS_SEARCH_TYPE.WO
+    };
+
     // =========================================================================
     // 2. GENERAL PARSING & MATH HELPERS
     // =========================================================================
@@ -55,6 +69,7 @@ define(['N/record', 'N/search', 'N/log', 'N/task'], (record, search, log, task) 
 
         return {
             recordId: recordId ? Number(recordId) : null,
+            createdFromId: objRecord.getValue({ fieldId: 'createdfrom' }) || null,
             lotDate,
             postingPeriod: objRecord.getValue({ fieldId: 'postingperiod' }),
             objRecord,
@@ -62,6 +77,7 @@ define(['N/record', 'N/search', 'N/log', 'N/task'], (record, search, log, task) 
             cache: {
                 lotFormats: {},
                 runningNumbers: {},
+                batchBtsCounts: {},
                 entityGroupInitialLot: undefined
             }
         };
@@ -115,7 +131,7 @@ define(['N/record', 'N/search', 'N/log', 'N/task'], (record, search, log, task) 
                         sublistId: 'recmachcustrecord_aln_lot_format',
                         fieldId: 'custrecord_aln_config',
                         line: i
-                    }) || ''),
+                    }) || '').trim(),
                     text: lotRec.getSublistValue({
                         sublistId: 'recmachcustrecord_aln_lot_format',
                         fieldId: 'custrecord_aln_text',
@@ -235,12 +251,13 @@ define(['N/record', 'N/search', 'N/log', 'N/task'], (record, search, log, task) 
         return runNum;
     };
 
-    const buildLotNumber = (seqNum, lotConfigs, lotContext, lineIdx = 0) => {
+    const buildLotNumber = (seqNum, lotConfigs, lotContext, lineIdx = 0, targetItemId = null) => {
         if (!lotConfigs || lotConfigs.length === 0) {
             return seqNum.toString();
         }
 
         const { lotDate, objRecord, cache, laneValuesByLine } = lotContext;
+        const resolvedItemId = targetItemId || objRecord.getValue({ fieldId: 'item' });
         const fullYear = lotDate.getFullYear();
         const yearStr = fullYear.toString().substring(2);
         const month = lotDate.getMonth();
@@ -280,6 +297,14 @@ define(['N/record', 'N/search', 'N/log', 'N/task'], (record, search, log, task) 
                 case '104':
                 case '118':
                     lotName += getRunningNumber(cfg.config, lotContext);
+                    break;
+                case '120':
+                case '121':
+                case '122':
+                case '123':
+                case '124':
+                case '125':
+                    lotName += String(getBatchBtsCount(cfg.config, resolvedItemId, lotContext));
                     break;
                 case '107':
                     lotName += laneDmtValue;
@@ -443,34 +468,142 @@ define(['N/record', 'N/search', 'N/log', 'N/task'], (record, search, log, task) 
     // =========================================================================
     // 4. BTS SUBSIDIARY 5 LOT & INVENTORY NUMBER FUNCTIONS
     // =========================================================================
-    const getBatchBtsCount = (postingPeriodId) => {
-        if (!postingPeriodId) return 1;
+    /**
+     * Menghitung nomor batch BTS secara dinamis berdasarkan mapping cfg.config:
+     * - 123, 124, 125 -> Saved Search Assembly Build (AB)
+     * - 120, 121, 122 -> Saved Search Work Order (WO)
+     *
+     * @param {string} configCode - Nilai cfg.config dari customrecord_aln_lot_format
+     * @param {number|string} targetItemId - Internal ID Item yang diproses
+     * @param {Object} lotContext - Context transaksi beserta cache
+     * @returns {number|string} Nomor batch (count + 1) atau '' jika config tidak termasuk mapping
+     */
+    const getBatchBtsCount = (configCode, targetItemId, lotContext) => {
+        const normalizedConfig = String(configCode || '').trim();
+        const searchCategory = BATCH_BTS_CONFIG_MAP[normalizedConfig];
+
+        if (!searchCategory || !targetItemId || !lotContext) {
+            return '';
+        }
+
+        const { recordId, createdFromId, cache } = lotContext;
+        const cacheKey = `${searchCategory}_${targetItemId}`;
+
+        if (cache.batchBtsCounts[cacheKey] !== undefined) {
+            return cache.batchBtsCounts[cacheKey];
+        }
+
+        let searchType = '';
+        let filters = [];
+
+        if (searchCategory === BATCH_BTS_SEARCH_TYPE.AB) {
+            searchType = 'assemblybuild';
+            filters = [
+                ['type', 'anyof', 'Build'],
+                'AND',
+                ['subsidiary', 'anyof', TARGET_SUBSIDIARY],
+                'AND',
+                ['item', 'anyof', targetItemId]
+                // Catatan: Tambahkan 'AND', ['mainline', 'is', 'T'] jika ada item sub-assembly yang juga dikonsumsi sebagai komponen BOM di Assembly Build lain
+            ];
+
+            // Exclude transaksi saat ini (dan transaksi setelahnya saat EDIT) di afterSubmit
+            if (recordId) {
+                filters.push('AND', ['internalidnumber', 'lessthan', recordId]);
+            }
+        } else if (searchCategory === BATCH_BTS_SEARCH_TYPE.WO) {
+            searchType = 'workorder';
+            filters = [
+                ['subsidiary', 'anyof', TARGET_SUBSIDIARY],
+                'AND',
+                ['type', 'anyof', 'WorkOrd'],
+                'AND',
+                ['mainline', 'is', 'T'],
+                'AND',
+                ['status', 'anyof', 'WorkOrd:G', 'WorkOrd:H'],
+                'AND',
+                ['item', 'anyof', targetItemId]
+            ];
+
+            // Exclude WO induk saat ini karena statusnya dapat langsung menjadi WorkOrd:G (Built) sebelum afterSubmit berjalan
+            if (createdFromId) {
+                filters.push('AND', ['internalid', 'noneof', createdFromId]);
+            }
+            // Proteksi saat EDIT agar WO yang baru dibuat setelah transaksi ini tidak ikut terhitung
+            if (recordId) {
+                filters.push('AND', ['internalidnumber', 'lessthan', recordId]);
+            }
+        }
 
         let count = 0;
-        search.create({
-            type: 'workorder',
-            settings: [{ name: 'consolidationtype', value: 'ACCTTYPE' }],
-            filters: [
-                ['subsidiary', 'anyof', TARGET_SUBSIDIARY], 'AND',
-                ['type', 'anyof', 'WorkOrd'], 'AND',
-                ['postingperiod', 'abs', postingPeriodId]
-            ],
-            columns: [search.createColumn({ name: 'tranid', summary: 'COUNT' })]
-        }).run().each((result) => {
-            count = parseInt(result.getValue({ name: 'tranid', summary: 'COUNT' }) || '0', 10);
-            return false;
-        });
+        try {
+            const batchSearchObj = search.create({
+                type: searchType,
+                settings: [{ name: 'consolidationtype', value: 'ACCTTYPE' }],
+                filters,
+                columns: [
+                    search.createColumn({
+                        name: 'tranid',
+                        summary: 'COUNT',
+                        label: 'Document Number'
+                    }),
+                    search.createColumn({
+                        name: 'item',
+                        summary: 'GROUP',
+                        label: 'Item'
+                    })
+                ]
+            });
 
-        return count + 1;
+            batchSearchObj.run().each((result) => {
+                count = parseInt(result.getValue({ name: 'tranid', summary: 'COUNT' }) || '0', 10);
+                return false;
+            });
+        } catch (e) {
+            log.error(
+                'Error in getBatchBtsCount',
+                `Config: ${normalizedConfig} (${searchCategory}) | Item: ${targetItemId} | Message: ${e.message}`
+            );
+        }
+
+        const nextBatchCount = count + 1;
+        cache.batchBtsCounts[cacheKey] = nextBatchCount;
+
+        log.debug(
+            'Batch BTS Count Resolved',
+            `Config: ${normalizedConfig} (${searchCategory}) | Item: ${targetItemId} | Existing Count: ${count} | Batch Value: ${nextBatchCount}`
+        );
+
+        return nextBatchCount;
+    };
+
+    const resolveBatchBtsFromConfigs = (lotConfigs, targetItemId, lotContext) => {
+        if (!Array.isArray(lotConfigs) || lotConfigs.length === 0) {
+            return '';
+        }
+
+        const matchedCfg = lotConfigs.find((cfg) =>
+            Boolean(cfg && BATCH_BTS_CONFIG_MAP[String(cfg.config || '').trim()])
+        );
+
+        if (!matchedCfg) {
+            log.debug(
+                'BTS Batch Config Not Mapped',
+                `Item ID ${targetItemId} tidak memiliki cfg.config dalam daftar mapping (120-125).`
+            );
+            return '';
+        }
+
+        return getBatchBtsCount(matchedCfg.config, targetItemId, lotContext);
     };
 
     const processBtsWocLots = (objRecord, itemId, createdFromId, lotContext) => {
-        const { lotDate, postingPeriod, cache } = lotContext;
+        const { lotDate, cache } = lotContext;
         const month = lotDate.getMonth();
         const monthCharLower = String.fromCharCode(97 + month);
-        const batchBtsValue = getBatchBtsCount(postingPeriod);
 
         const lotConfigs = getLotFormatConfigs(itemId, cache);
+        const batchBtsValue = resolveBatchBtsFromConfigs(lotConfigs, itemId, lotContext);
         const lotPayloads = [];
         const invDetail = objRecord.getSubrecord({ fieldId: 'inventorydetail' });
 
@@ -497,7 +630,7 @@ define(['N/record', 'N/search', 'N/log', 'N/task'], (record, search, log, task) 
                     laneMtm: laneMtmValue
                 };
 
-                const generatedLotName = buildLotNumber(seqNum, lotConfigs, lotContext, i);
+                const generatedLotName = buildLotNumber(seqNum, lotConfigs, lotContext, i, itemId);
 
                 invDetail.setSublistValue({
                     sublistId: 'inventoryassignment',
@@ -648,7 +781,7 @@ define(['N/record', 'N/search', 'N/log', 'N/task'], (record, search, log, task) 
             if (currentQty <= 0) continue;
 
             const seqNum = i + 1;
-            const lotName = buildLotNumber(seqNum, lotConfigs, lotContext, i);
+            const lotName = buildLotNumber(seqNum, lotConfigs, lotContext, i, targetItemId);
 
             log.debug(`QC InvAdj Lot [${sourceLabel}]`, `Item ID: ${targetItemId} | Lot: ${lotName} | Qty: ${currentQty}`);
 

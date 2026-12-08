@@ -1,0 +1,19 @@
+<customlist scriptid="customlist1506">
+  <description></description>
+  <isinactive>F</isinactive>
+  <ismatrixoption>F</ismatrixoption>
+  <isordered>T</isordered>
+  <name>Lock/Reopen List</name>
+  <customvalues>
+    <customvalue scriptid="val_272406_9484296_sb1_621">
+      <abbreviation>L</abbreviation>
+      <isinactive>F</isinactive>
+      <value>Lock</value>
+    </customvalue>
+    <customvalue scriptid="val_272407_9484296_sb1_962">
+      <abbreviation>R</abbreviation>
+      <isinactive>F</isinactive>
+      <value>ReOpen</value>
+    </customvalue>
+  </customvalues>
+</customlist>

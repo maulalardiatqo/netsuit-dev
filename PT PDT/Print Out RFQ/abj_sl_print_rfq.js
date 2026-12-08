@@ -224,7 +224,7 @@ function(render, search, record, log, file, http, config, format, email, runtime
         xml += "</macro>";
         xml += "</macrolist>";
         xml += "</head>";
-        xml += "<body size='A4' font-size='10' style='font-family: Tahoma,sans-serif; margin-top:5px; padding-top:5px;' header='nlheader' header-height='" + headerHeight + "' footer='nlfooter' footer-height='10%'>";
+        xml += "<body size='A4' font-size='10' style='font-family: Tahoma,sans-serif; margin-top:5px; padding-top:5px;' header='nlheader' header-height='" + headerHeight + "' footer='nlfooter' footer-height='5%'>";
         xml += bodyHtml;
         xml += "\n</body>\n</pdf>";
         return xml;
@@ -435,7 +435,7 @@ function(render, search, record, log, file, http, config, format, email, runtime
         style += "</style>";
 
         var footer = "";
-        footer += "<table class='tg' style='table-layout: fixed; font-size:11px;'>";
+        footer += "<table class='tg' width='100%' style='table-layout: fixed; font-size:9px;'>";
         footer += "<tbody>";
         footer += "<tr>";
         footer += "<td style='width:25%'></td>";
@@ -443,7 +443,9 @@ function(render, search, record, log, file, http, config, format, email, runtime
         footer += "<td style='width:25%'></td>";
         footer += "<td style='width:25%'></td>";
         footer += "</tr>";
-        footer += "<tr></tr>";
+        footer += "<tr>";
+        footer += "<td colspan='4' style='align:left; font-size:8.5px; color:#333333;'>*) this is a system generated approval powered by NetSuite ERP Systems</td>";
+        footer += "</tr>";
         footer += "</tbody>";
         footer += "</table>";
 

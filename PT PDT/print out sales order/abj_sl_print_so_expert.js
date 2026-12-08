@@ -85,7 +85,6 @@ define([
         return finalWords;
     }
 
-    //by kurnia
     function getAllItem() {
         var allItem = {};
         var searchItem = search.create({
@@ -113,7 +112,6 @@ define([
 
         return allItem;
     }
-    //
 
     // =========================================================
     // MAIN REQUEST
@@ -141,16 +139,16 @@ define([
             var companyName = '';
             var companyAddress = '';
             var logoHtml = '';
-            var isoLogo1
-            var isoLogo2
-            var isoLogo3
-            var isoLogo4
-            var isoLogo5
-            var isoLogo1Url = ''
-            var isoLogo2Url = ''
-            var isoLogo3Url = ''
-            var isoLogo4Url = ''
-            var isoLogo5Url = ''
+            var isoLogo1;
+            var isoLogo2;
+            var isoLogo3;
+            var isoLogo4;
+            var isoLogo5;
+            var isoLogo1Url = '';
+            var isoLogo2Url = '';
+            var isoLogo3Url = '';
+            var isoLogo4Url = '';
+            var isoLogo5Url = '';
 
             if (subsId) {
                 var subsRec = record.load({ type: record.Type.SUBSIDIARY, id: subsId });
@@ -172,7 +170,6 @@ define([
                     logoHtml = "<div style='font-size:12px;font-weight:bold;'><span style='color:#1F4E79'>&#9679;</span><span style='color:#1F4E79'>&#9670;</span><span style='color:#1F4E79'> " + escapeXmlSymbols(companyName) + "</span></div>";
                 }
 
-                //by kurnia
                 isoLogo1 = subsRec.getValue({ fieldId: 'custrecord_pdt_iso_logo1' });
                 isoLogo2 = subsRec.getValue({ fieldId: 'custrecord_pdt_iso_logo2' });
                 isoLogo3 = subsRec.getValue({ fieldId: 'custrecord_pdt_iso_logo3' });
@@ -193,7 +190,6 @@ define([
                 if (isoLogo5) {
                     isoLogo5Url = file.load({ id: isoLogo5 }).url || '';
                 }
-                //
             }
 
             var invoiceDate = soRec.getText({ fieldId: 'trandate' }) || soRec.getValue({ fieldId: 'trandate' }) || '';
@@ -211,14 +207,12 @@ define([
             var total = soRec.getValue({ fieldId: 'total' }) || 0;
             var words = convertToWords(total);
 
-            // EXTRACT CATATAN DAN INFO BANK BARU
             var descriptionNotes = soRec.getValue({ fieldId: 'custbody_pdt_notes' }) || '';
             var bankAccNo = soRec.getValue({ fieldId: 'custbody_pdt_trx_bank_account_number' }) || '';
             var bankName = soRec.getValue({ fieldId: 'custbody_pdt_trx_bank_account_name' }) || '';
             var bankAddress = soRec.getValue({ fieldId: 'custbody_pdt_trx_bank_account_address' }) || '';
             var bankSwift = soRec.getValue({ fieldId: 'custbody_pdt_trx_bank_account_swift_co' }) || '';
             var empName = soRec.getText({ fieldId: 'custbody_pdt_authorized_by' }) || '';
-
 
             // =========================================================
             // BUILD HTML VARIABLES
@@ -228,18 +222,17 @@ define([
             var body = "";
             var footer = "";
             var style = "";
-            var headerHeight = "63mm";
-            var footerHeight = "50mm";
+            var footerHeight = "44mm";
 
-            // CSS 
             style += "<style type='text/css'>";
             style += "*{padding : 0; margin:0;}";
             style += "body { font-family: Helvetica, Arial, sans-serif; font-size: 10px; color: #000000; padding-left:5px; padding-right:5px;}";
             style += ".tg {border-collapse:collapse; border-spacing: 0; width: 100%;}";
+            style += ".tg-round {border-collapse:separate; border-spacing: 0; width: 100%;}";
             style += "</style>";
 
             // ---------------------------------------------------------
-            // HEADER MACRO
+            // HEADER & BILL TO / SHIP TO
             // ---------------------------------------------------------
             body += "<table class='tg' width=\"100%\" style=\"table-layout:fixed; font-size:10px;\">";
             body += "<tbody>";
@@ -247,7 +240,6 @@ define([
             body += "<tr>";
             body += "<td style='width:25%;'></td>";
             body += "<td style='width:38%;'></td>";
-            // body += "<td style='width:5%;'></td>";
             body += "<td style='width:37%;'></td>";
             body += "</tr>";
 
@@ -258,18 +250,12 @@ define([
             body += "<tr>";
             body += "<td style='font-size: 12px; font-weight: bold;'><p>" + escapeXmlSymbols(companyName) + "</p></td>";
             body += "</tr>";
-
-            // Baris 2 untuk Company Address
             body += "<tr>";
             body += "<td style='font-size: 10px;'><p>" + formatTextBreak(companyAddress) + "</p></td>";
             body += "</tr>";
-
-            // Menutup tabel bersarang
             body += "</table>";
-
             body += "</td>";
-            // body += "<td></td>";
-            //by kurnia
+
             body += '<td style="align: right; vertical-align: top; white-space: nowrap;">';
             if (isoLogo1Url) {
                 body += '<img src="' + escapeXmlSymbols(isoLogo1Url) + '" width="7%" height="7%" style="margin-left: 2px; display: inline; vertical-align:middle;" />';
@@ -286,12 +272,11 @@ define([
             if (isoLogo5Url) {
                 body += '<img src="' + escapeXmlSymbols(isoLogo5Url) + '" width="7%" height="7%" style="margin-left: 2px; display: inline; vertical-align:middle;" />';
             }
-            body += '</td>'
-            //
+            body += '</td>';
             body += "</tr>";
+
             body += "<tr>";
             body += "<td></td>";
-            // body += "<td></td>";
             body += "<td></td>";
             body += "<td valign='bottom' align='left' style='font-size: 22px; font-weight: bold; padding-bottom: 2px; padding-left: 15px;'>PROFORMA INVOICE</td>";
             body += "</tr>";
@@ -347,9 +332,8 @@ define([
             body += "</tbody>";
             body += "</table>";
 
-
             // ---------------------------------------------------------
-            // BODY MACRO (Item Lines & Totals)
+            // BODY TABLE (Memanjang rapat ke Footer)
             // ---------------------------------------------------------
             body += "<table class='tg' width=\"100%\" style=\"table-layout:fixed; font-size:10px; margin-top:8px;\">";
             body += "<tbody>";
@@ -372,19 +356,17 @@ define([
             body += "<td style='border: 1px solid #000000; border-left:none; font-weight:bold; align:center; padding: 6px 2px;'>Amount</td>";
             body += "</tr>";
 
+            var estimatedUsedHeightMm = 8; // Tinggi header tabel item
             var lineCount = soRec.getLineCount({ sublistId: 'item' });
             for (var i = 0; i < lineCount; i++) {
                 var itemName = soRec.getSublistText({ sublistId: 'item', fieldId: 'item', line: i }) || '';
                 var itemDesc = soRec.getSublistValue({ sublistId: 'item', fieldId: 'description', line: i }) || '';
 
-                var descriptionBlock = '';
-                //by kurnia
-                if(itemDesc){
-                    descriptionBlock += escapeXmlSymbols(itemDesc)
-                } else {
-                    descriptionBlock += escapeXmlSymbols(itemName)
-                }
-                //
+                var rawDesc = itemDesc ? itemDesc : itemName;
+                var descriptionBlock = escapeXmlSymbols(rawDesc);
+
+                var estTextLines = Math.max(1, Math.ceil(String(rawDesc).length / 45));
+                estimatedUsedHeightMm += 3 + (estTextLines * 3.8);
 
                 var qty = soRec.getSublistValue({ sublistId: 'item', fieldId: 'quantity', line: i }) || 0;
                 var unit = soRec.getSublistText({ sublistId: 'item', fieldId: 'units', line: i }) || '';
@@ -393,7 +375,7 @@ define([
 
                 body += "<tr style='height: 20px;'>";
                 body += "<td valign='top' style='border: 1px solid #000000; border-top:none; border-bottom:none; align:center; padding: 4px;'>" + (i + 1) + "</td>";
-                body += "<td valign='top' style='border: 1px solid #000000; border-top:none; border-bottom:none; border-left:none; padding: 4px;'>" + descriptionBlock + "</td>";
+                body += "<td valign='top' style='border: 1px solid #000000; border-top:none; border-bottom:none; border-left:none; padding: 4px;'>" + formatTextBreak(descriptionBlock) + "</td>";
                 body += "<td valign='top' style='border: 1px solid #000000; border-top:none; border-bottom:none; border-left:none; align:center; padding: 4px;'>" + formatNumber(qty) + "</td>";
                 body += "<td valign='top' style='border: 1px solid #000000; border-top:none; border-bottom:none; border-left:none; align:center; padding: 4px;'>" + escapeXmlSymbols(unit) + "</td>";
                 body += "<td valign='top' style='border: 1px solid #000000; border-top:none; border-bottom:none; border-left:none; align:center; padding: 4px;'>" + formatNumber(rate) + "</td>";
@@ -401,61 +383,52 @@ define([
                 body += "</tr>";
             }
 
-            var baseFillerHeight = 130;
-            var estimatedRowHeightInMm = 10;
-            var dynamicFillerHeight = baseFillerHeight - (lineCount * estimatedRowHeightInMm);
+            // Spacer / Filler Row agar tabel body memanjang sampai rapat ke footer
+            var baseFillerHeight = 155;
+            var dynamicFillerHeight = Math.max(4, Math.round(baseFillerHeight - estimatedUsedHeightMm));
 
-            if (dynamicFillerHeight < 0) {
-                dynamicFillerHeight = 0;
-            }
-
-            if (dynamicFillerHeight > 0) {
-                body += "<tr class='item-filler' style='height: " + dynamicFillerHeight + "mm;'>";
-                body += "<td style='border: 1px solid #000000; border-top:none;'></td>";
-                body += "<td style='border: 1px solid #000000; border-top:none; border-left:none;'></td>";
-                body += "<td style='border: 1px solid #000000; border-top:none; border-left:none;'></td>";
-                body += "<td style='border: 1px solid #000000; border-top:none; border-left:none;'></td>";
-                body += "<td style='border: 1px solid #000000; border-top:none; border-left:none;'></td>";
-                body += "<td style='border: 1px solid #000000; border-top:none; border-left:none;'></td>";
-                body += "</tr>";
-            }
-
-            body += "</tbody>";
-            body += "</table>";
-
-            body += "<table class='tg' width=\"100%\" style=\"table-layout:fixed; font-size:10px; margin-top:4px;\">";
-            body += "<tbody>";
-            body += "<tr>";
-            body += "<td style='width:8%;'></td>";
-            body += "<td style='width:57%;'></td>";
-            body += "<td style='width:5%;'></td>";
-            body += "<td style='width:15%;'></td>";
-            body += "<td style='width:15%;'></td>";
-            body += "</tr>";
-
-            body += "<tr>";
-            body += "<td valign='middle'>Say :</td>";
-            body += "<td valign='middle' style='border: 1px solid #000000; font-weight:bold; padding: 7px 10px;'>" + escapeXmlSymbols(words) + " " + escapeXmlSymbols(currency) + "</td>";
-            body += "<td></td>";
-
-            body += "<td valign='middle' style='border: 1px solid #000000; font-weight:bold; padding: 5px;'>Total Invoice</td>";
-            body += "<td valign='middle' align='center' style='border: 1px solid #000000; border-left:none; font-weight:bold; padding: 5px;'>" + formatNumber(total) + "</td>";
+            body += "<tr class='item-filler' style='height: " + dynamicFillerHeight + "mm;'>";
+            body += "<td style='border: 1px solid #000000; border-top:none;'></td>";
+            body += "<td style='border: 1px solid #000000; border-top:none; border-left:none;'></td>";
+            body += "<td style='border: 1px solid #000000; border-top:none; border-left:none;'></td>";
+            body += "<td style='border: 1px solid #000000; border-top:none; border-left:none;'></td>";
+            body += "<td style='border: 1px solid #000000; border-top:none; border-left:none;'></td>";
+            body += "<td style='border: 1px solid #000000; border-top:none; border-left:none;'></td>";
             body += "</tr>";
 
             body += "</tbody>";
             body += "</table>";
 
+            // ---------------------------------------------------------
+            // FOOTER MACRO (Say & Total Invoice s/d Page & Printed By)
+            // ---------------------------------------------------------
 
-            // ---------------------------------------------------------
-            // FOOTER MACRO
-            // ---------------------------------------------------------
+            // 1. TOTALS TABLE (Say di dalam kotak border)
+            footer += "<table class='tg' width=\"100%\" style=\"table-layout:fixed; font-size:10px;\">";
+            footer += "<tbody>";
+            footer += "<tr>";
+            footer += "<td style='width:65%;'></td>";
+            footer += "<td style='width:5%;'></td>";
+            footer += "<td style='width:15%;'></td>";
+            footer += "<td style='width:15%;'></td>";
+            footer += "</tr>";
+
+            footer += "<tr>";
+            footer += "<td valign='middle' style='border: 1px solid #000000; padding: 6px 8px;'><b>Say :</b> <span style='font-weight:bold;'>" + escapeXmlSymbols(words) + " " + escapeXmlSymbols(currency) + "</span></td>";
+            footer += "<td></td>";
+            footer += "<td valign='middle' style='border: 1px solid #000000; font-weight:bold; padding: 6px 5px;'>Total Invoice</td>";
+            footer += "<td valign='middle' align='center' style='border: 1px solid #000000; border-left:none; font-weight:bold; padding: 6px 5px;'>" + formatNumber(total) + "</td>";
+            footer += "</tr>";
+
+            footer += "</tbody>";
+            footer += "</table>";
+
+            // 2. DESCRIPTION (di dalam kotak border) & AUTHORIZED BY
             var finalNotes = formatTextBreak(descriptionNotes);
 
-            // BUILD BANK INFO TABLE 
             if (bankAccNo || bankName || bankAddress || bankSwift) {
                 finalNotes += '<br/><br/><b>Payment shall be remitted to below designated bank account:</b>';
-                // Membuat struktur tabel khusus agar perataan baris ke-2 alamat rapi persis seperti sample gambar
-                finalNotes += '<table cellpadding="0" cellspacing="0" style="width:100%; font-size:8px; margin-top:3px; line-height: 11px;">';
+                finalNotes += '<table cellpadding="0" cellspacing="0" style="width:100%; font-size:8.5px; margin-top:2px; line-height: 11px;">';
                 if (bankAccNo) {
                     finalNotes += "<tr><td style='width:100px;'>Bank account number:</td><td>" + escapeXmlSymbols(bankAccNo) + "</td></tr>";
                 }
@@ -471,38 +444,27 @@ define([
                 finalNotes += "</table>";
             }
 
-            footer += "<table class='tg' width=\"100%\" style=\"table-layout:fixed; font-size:8px;\">";
+            footer += "<table class='tg' width=\"100%\" style=\"table-layout:fixed; font-size:8.5px; margin-top:6px;\">";
             footer += "<tbody>";
-            footer += "<tr>";
-            footer += "<td style='width:60%;'></td>";
-            footer += "<td style='width:5%;'></td>";
-            footer += "<td style='width:35%;'></td>";
-            footer += "</tr>";
+            footer += "<tr><td style='width:65%;'></td><td style='width:5%;'></td><td style='width:30%;'></td></tr>";
 
             footer += "<tr>";
-            footer += "<td valign='top' style='padding-top: 10px;'>";
-            footer += "    <div style='border: 1px solid #000000; border-radius: 6px; padding: 5px 8px 8px 8px; width: 100%; min-height: 80px;'>";
-
-            // 1. KEMBALIKAN LABEL SEPERTI ASLINYA AGAR MEMOTONG GARIS BORDER
-            footer += "        <p style='margin-top: -13px; margin-left: 5px; margin-bottom: 0;'>";
-            footer += "            <span style='background-color: #ffffff; padding: 0 5px; font-size: 10px;'>Description:</span>";
-            footer += "        </p>";
-
-            // 2. BUNGKUS NOTES DENGAN TABLE DAN BERI MARGIN TOP SEBAGAI "BUMPER"
-            // Margin-top ini berfungsi menahan daya tarik margin negatif dari tag <p> di atasnya
-            footer += "        <table width='100%' cellpadding='0' cellspacing='0' style='margin-top: 10px;'>";
-            footer += "            <tr><td style='line-height: 11px; font-size: 8px;'>" + finalNotes + "</td></tr>";
-            footer += "        </table>";
-
-            footer += "    </div>";
+            footer += "<td valign='top' style='padding:0;'>";
+            footer += "    <table class='tg-round' width='100%' style='table-layout:fixed;'>";
+            footer += "        <tr>";
+            footer += "            <td valign='top' style='border: 1px solid #000000; border-radius: 6px; padding: 5px 8px; height: 78px; line-height: 11px; font-size: 8.5px;'>";
+            footer += "                <b>Description :</b><br/>" + finalNotes;
+            footer += "            </td>";
+            footer += "        </tr>";
+            footer += "    </table>";
             footer += "</td>";
 
             footer += "<td></td>";
 
-            footer += "<td valign='top' align='center'>";
-            footer += "    <table width='100%' cellpadding='0'>";
-            footer += "        <tr><td align='center' style='font-size:10px; font-weight:bold; padding-top:4px;'>Authorized By,</td></tr>";
-            footer += "        <tr><td align='center' style='height:70px;'></td></tr>";
+            footer += "<td valign='top' align='center' style='padding:0;'>";
+            footer += "    <table width='100%' cellpadding='0' cellspacing='0'>";
+            footer += "        <tr><td align='center' style='font-size:10px; font-weight:bold; padding-top:2px;'>Authorized By,</td></tr>";
+            footer += "        <tr><td align='center' style='height:60px;'></td></tr>";
             footer += "        <tr><td align='center' style='font-size:10px; font-weight:bold;'>" + escapeXmlSymbols(empName) + "</td></tr>";
             footer += "    </table>";
             footer += "</td>";
@@ -510,10 +472,10 @@ define([
             footer += "</tbody>";
             footer += "</table>";
 
-            //by kurnia
+            // 3. PAGE NUMBER & PRINTED DATE TIME
             const currentDate = new Date();
             var printedDateTime = '';
-            var printDateTime = soRec.getValue('custbody_abj_pdt_print_date_time')
+            var printDateTime = soRec.getValue('custbody_abj_pdt_print_date_time');
             var currentUser = runtime.getCurrentUser();
             var currentUserRole = search.lookupFields({
                 type: search.Type.ROLE,
@@ -525,14 +487,13 @@ define([
                     value: currentDate,
                     type: format.Type.DATETIME
                 });
-                printedDateTime = 'Printed By ' + escapeXmlSymbols(currentUserRole) + ' ' + userDateTime
+                printedDateTime = 'Printed By ' + escapeXmlSymbols(currentUserRole) + ' ' + userDateTime;
             }
 
-            footer += "<div style=\"align:right; font-size:8px; font-family: Helvetica;\">Page <pagenumber/> of <totalpages/></div>";
-            
-            footer += "<div style='font-size:7px; align:right; font-style:italic;'><p>" + printedDateTime + "</p></div>"
-            //
-
+            footer += "<div style=\"align:right; font-size:8px; font-family: Helvetica; margin-top:4px;\">Page <pagenumber/> of <totalpages/></div>";
+            if (printedDateTime) {
+                footer += "<div style='font-size:7px; align:right; font-style:italic;'>" + printedDateTime + "</div>";
+            }
 
             // =========================================================
             // ASSEMBLE XML & PDF
@@ -551,7 +512,7 @@ define([
             xml += "</macrolist>";
             xml += "</head>";
 
-            xml += "<body font-size='10' size='A4' style='font-family: Helvetica,sans-serif;' footer='nlfooter' footer-height='" + footerHeight + "' padding='10mm 10mm 10mm 10mm'>";
+            xml += "<body font-size='10' size='A4' style='font-family: Helvetica,sans-serif;' footer='nlfooter' footer-height='" + footerHeight + "' padding='5mm 10mm 2mm 10mm'>";
             xml += body;
             xml += "\n</body>\n</pdf>";
 

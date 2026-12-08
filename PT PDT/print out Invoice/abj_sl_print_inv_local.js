@@ -16,10 +16,6 @@ define([
     // =========================================================
     // HELPER FUNCTIONS 
     // =========================================================
-
-    // =========================================================
-    // HELPER FUNCTIONS 
-    // =========================================================
     function getEmpData(empId) {
         var empName = "";
         var urlTTD = "";
@@ -39,18 +35,12 @@ define([
                         id: empSignature
                     });
 
-                    // 1. Ambil konten file gambar 
-                    // (NetSuite otomatis me-return Base64 string untuk tipe file gambar)
                     var base64Img = fileTTD.getContents();
-
-                    // 2. Deteksi tipe MIME gambar (PNG atau JPG)
-                    var mimeType = 'image/png'; // Default PNG
+                    var mimeType = 'image/png';
                     if (fileTTD.fileType === file.Type.JPGIMAGE) {
                         mimeType = 'image/jpeg';
                     }
 
-                    // 3. Format menjadi Data URI Base64 
-                    // (Bypass semua masalah URL, Ampersand, dan Login)
                     urlTTD = 'data:' + mimeType + ';base64,' + base64Img;
 
                 } catch (e) {
@@ -135,7 +125,6 @@ define([
         return finalWords;
     }
 
-    //by kurnia
     function getAllItem() {
         var allItem = {};
         var searchItem = search.create({
@@ -163,7 +152,6 @@ define([
 
         return allItem;
     }
-    //
 
     // =========================================================
     // MAIN REQUEST
@@ -192,16 +180,16 @@ define([
             var companyAddress = '';
             var companyWebsite = '';
             var logoHtml = '';
-            var isoLogo1
-            var isoLogo2
-            var isoLogo3
-            var isoLogo4
-            var isoLogo5
-            var isoLogo1Url = ''
-            var isoLogo2Url = ''
-            var isoLogo3Url = ''
-            var isoLogo4Url = ''
-            var isoLogo5Url = ''
+            var isoLogo1;
+            var isoLogo2;
+            var isoLogo3;
+            var isoLogo4;
+            var isoLogo5;
+            var isoLogo1Url = '';
+            var isoLogo2Url = '';
+            var isoLogo3Url = '';
+            var isoLogo4Url = '';
+            var isoLogo5Url = '';
 
             if (subsId) {
                 var subsRec = record.load({ type: record.Type.SUBSIDIARY, id: subsId });
@@ -213,18 +201,17 @@ define([
                 } else {
                     companyAddress = subsRec.getValue({ fieldId: 'mainaddress_text' }) || '';
                 }
-                companyWebsite = subsRec.getValue('url')
+                companyWebsite = subsRec.getValue('url');
 
                 var logoId = subsRec.getValue({ fieldId: 'logo' });
                 if (logoId) {
                     var fileObj = file.load({ id: logoId });
                     var safeLogoUrl = fileObj.url.replace(/&/g, '&amp;').replace(/&amp;amp;/g, '&amp;');
-                    logoHtml = "<img src='" + safeLogoUrl + "' style='width: 18%; height: 18%; vertical-align:middle' />";
+                    logoHtml = "<img src='" + safeLogoUrl + "' style='width: 18%; height: 18%; vertical-align:top;' />";
                 } else {
                     logoHtml = "<div style='font-size:12px;font-weight:bold;'><span style='color:#1F4E79'>&#9679;</span><span style='color:#1F4E79'>&#9670;</span><span style='color:#1F4E79'> " + escapeXmlSymbols(companyName) + "</span></div>";
                 }
 
-                //by kurnia
                 isoLogo1 = subsRec.getValue({ fieldId: 'custrecord_pdt_iso_logo1' });
                 isoLogo2 = subsRec.getValue({ fieldId: 'custrecord_pdt_iso_logo2' });
                 isoLogo3 = subsRec.getValue({ fieldId: 'custrecord_pdt_iso_logo3' });
@@ -245,7 +232,6 @@ define([
                 if (isoLogo5) {
                     isoLogo5Url = file.load({ id: isoLogo5 }).url || '';
                 }
-                //
             }
 
             var invoiceDate = soRec.getText({ fieldId: 'trandate' }) || soRec.getValue({ fieldId: 'trandate' }) || '';
@@ -253,16 +239,12 @@ define([
             var invoiceNo = soRec.getValue({ fieldId: 'tranid' }) || '';
             var incoterms = soRec.getValue({ fieldId: 'custbody_pdt_term_fob' }) || '';
             var paymentTerms = soRec.getText('terms') || '';
-            log.debug('paymentTerms', paymentTerms)
             var shipmentSchedule = soRec.getValue({ fieldId: 'custbody_pdt_shipment_schedule' }) || '';
             var currency = soRec.getText({ fieldId: 'currency' }) || '';
             var shipVia = soRec.getText({ fieldId: 'custbody_pdt_ship_via' }) || '';
             var shipDate = soRec.getText({ fieldId: 'shipdate' }) || '';
 
-            // var subTotal = soRec.getValue({ fieldId: 'subtotal' }) || 0;
-            //by kurnia
-            var subTotal = 0
-            //
+            var subTotal = 0;
             var taxTotal = soRec.getValue({ fieldId: 'taxtotal' }) || 0;
 
             var billToAddress = soRec.getValue({ fieldId: 'billaddress' }) || '';
@@ -271,7 +253,6 @@ define([
             var total = soRec.getValue({ fieldId: 'total' }) || 0;
             var words = convertToWords(total);
 
-            // EXTRACT CATATAN DAN INFO BANK
             var descriptionNotes = soRec.getValue({ fieldId: 'custbody_pdt_notes' }) || '';
             var bankAccNo = soRec.getValue({ fieldId: 'custbody_pdt_trx_bank_account_number' }) || '';
             var bankName = soRec.getValue({ fieldId: 'custbody_pdt_trx_bank_account_name' }) || '';
@@ -279,38 +260,23 @@ define([
             var bankSwift = soRec.getValue({ fieldId: 'custbody_pdt_trx_bank_account_swift_co' }) || '';
 
             // =========================================================
-            // PENGAMBILAN TANDA TANGAN (Menggunakan Helper)
-            // =========================================================
-            // var authBy = soRec.getValue({ fieldId: 'custbody_pdt_authorized_by' }) || '';
-            // var ttdData = getEmpData(authBy);
-
-            // var empName = ttdData.empName || '';
-            // var ttdHtml = '';
-
-            // if (ttdData.urlTTD) {
-            //     // Gunakan atribut height standar HTML untuk proporsi sempurna di BFO
-            //     ttdHtml = "<img src='" + ttdData.urlTTD + "' style='width: 140px; height: 65px; object-fit: contain;' />";
-            // }
-
-            // =========================================================
             // BUILD HTML VARIABLES
             // =========================================================
             var xml = "";
-            var header = "";
             var body = "";
             var footer = "";
             var style = "";
-            var headerHeight = "63mm";
-            var footerHeight = "20mm";
+            var footerHeight = "65mm";
 
             style += "<style type='text/css'>";
             style += "*{padding : 0; margin:0;}";
             style += "body { font-family: Helvetica, Arial, sans-serif; font-size: 10px; color: #000000; padding-left:5px; padding-right:5px;}";
             style += ".tg {border-collapse:collapse; border-spacing: 0; width: 100%;}";
+            style += ".tg-round {border-collapse:separate; border-spacing: 0; width: 100%;}";
             style += "</style>";
 
             // ---------------------------------------------------------
-            // HEADER MACRO
+            // HEADER & TITLE (COMMERCIAL INVOICE mepet ke atas)
             // ---------------------------------------------------------
             body += "<table class='tg' width=\"100%\" style=\"table-layout:fixed; font-size:10px;\">";
             body += "<tbody>";
@@ -318,57 +284,45 @@ define([
             body += "<tr>";
             body += "<td style='width:25%;'></td>";
             body += "<td style='width:38%;'></td>";
-            // body += "<td style='width:5%;'></td>";
             body += "<td style='width:37%;'></td>";
             body += "</tr>";
 
             body += "<tr>";
-            body += "<td style='vertical-align:middle;'>" + logoHtml + "</td>";
+            body += "<td style='vertical-align:top; padding:0;'>" + logoHtml + "</td>";
             body += "<td valign='top' style='padding: 0;'>";
-            body += "<table style=''>";
-            body += "<tr>";
-            body += "<td style='font-size: 12px; font-weight: bold;'><p>" + escapeXmlSymbols(companyName) + "</p></td>";
-            body += "</tr>";
-
-            // Baris 2 untuk Company Address
-            body += "<tr>";
-            body += "<td style='font-size: 10px;'><p>" + formatTextBreak(companyAddress) + "</p></td>";
-            body += "</tr>";
-
-            // Menutup tabel bersarang
+            body += "<table cellpadding='0' cellspacing='0' style='width:100%;'>";
+            body += "<tr><td style='font-size: 12px; font-weight: bold; padding-bottom: 1px;'>" + escapeXmlSymbols(companyName) + "</td></tr>";
+            body += "<tr><td style='font-size: 10px; line-height: 12px;'>" + formatTextBreak(companyAddress) + "</td></tr>";
             body += "</table>";
-
             body += "</td>";
-            // body += "<td></td>";
-            //by kurnia
-            body += '<td style="align: right; vertical-align: top; white-space: nowrap;">';
+
+            body += '<td style="align: right; vertical-align: top; white-space: nowrap; padding:0;">';
             if (isoLogo1Url) {
-                body += '<img src="' + escapeXmlSymbols(isoLogo1Url) + '" width="7%" height="7%" style="margin-left: 2px; display: inline; vertical-align:middle;" />';
+                body += '<img src="' + escapeXmlSymbols(isoLogo1Url) + '" width="7%" height="7%" style="margin-left: 2px; display: inline; vertical-align:top;" />';
             }
             if (isoLogo2Url) {
-                body += '<img src="' + escapeXmlSymbols(isoLogo2Url) + '" width="7%" height="7%" style="margin-left: 2px; display: inline; vertical-align:middle;" />';
+                body += '<img src="' + escapeXmlSymbols(isoLogo2Url) + '" width="7%" height="7%" style="margin-left: 2px; display: inline; vertical-align:top;" />';
             }
             if (isoLogo3Url) {
-                body += '<img src="' + escapeXmlSymbols(isoLogo3Url) + '" width="7%" height="7%" style="margin-left: 2px; display: inline; vertical-align:middle;" />';
+                body += '<img src="' + escapeXmlSymbols(isoLogo3Url) + '" width="7%" height="7%" style="margin-left: 2px; display: inline; vertical-align:top;" />';
             }
             if (isoLogo4Url) {
-                body += '<img src="' + escapeXmlSymbols(isoLogo4Url) + '" width="7%" height="7%" style="margin-left: 2px; display: inline; vertical-align:middle;" />';
+                body += '<img src="' + escapeXmlSymbols(isoLogo4Url) + '" width="7%" height="7%" style="margin-left: 2px; display: inline; vertical-align:top;" />';
             }
             if (isoLogo5Url) {
-                body += '<img src="' + escapeXmlSymbols(isoLogo5Url) + '" width="7%" height="7%" style="margin-left: 2px; display: inline; vertical-align:middle;" />';
+                body += '<img src="' + escapeXmlSymbols(isoLogo5Url) + '" width="7%" height="7%" style="margin-left: 2px; display: inline; vertical-align:top;" />';
             }
-            body += '</td>'
-            //
+            body += '</td>';
             body += "</tr>";
-            // body += "<tr>";
-            // body += "<td colspan='3' valign='bottom' align='center' style='font-size: 22px; font-weight: bold; padding-bottom: 2px; padding-top: 20px;'>COMMERCIAL INVOICE</td>";
-            // body += "</tr>";
+
+            body += "<tr>";
+            body += "<td colspan='3' align='center' style='font-size: 22px; font-weight: bold; padding-top: 2px; padding-bottom: 0; line-height: 22px;'>COMMERCIAL INVOICE</td>";
+            body += "</tr>";
             body += "</tbody>";
             body += "</table>";
 
-            body += "<p align='center' style='font-size: 22px; font-weight: bold;'>COMMERCIAL INVOICE</p>";
-
-            body += "<table class='tg' width=\"100%\" style=\"table-layout:fixed; font-size:10px; margin-top:6px;\">";
+            // BILL TO & SHIP TO
+            body += "<table class='tg' width=\"100%\" style=\"table-layout:fixed; font-size:10px; margin-top:4px;\">";
             body += "<tbody>";
             body += "<tr><td style='width:10%;'></td><td style='width:2%;'></td><td style='width:38%;'></td><td style='width:4%;'></td><td style='width:23%;'></td><td style='width:23%;'></td></tr>";
 
@@ -382,7 +336,7 @@ define([
 
             body += "<tr><td></td><td></td><td></td>";
             body += "<td style='border: 1px solid #000000; padding: 3px; border-top:none;'><b>Terms FOB</b><br/>" + escapeXmlSymbols(incoterms) + "</td>";
-            body += "<td style='border: 1px solid #000000; padding: 3px; border-top:none; border-left:none;'><b>Terms of Payment</b><br/>"+escapeXmlSymbols(paymentTerms)+"</td></tr>";
+            body += "<td style='border: 1px solid #000000; padding: 3px; border-top:none; border-left:none;'><b>Terms of Payment</b><br/>" + escapeXmlSymbols(paymentTerms) + "</td></tr>";
 
             body += "<tr><td colspan='6' style='height:4px;'></td></tr>";
 
@@ -401,9 +355,9 @@ define([
             body += "</table>";
 
             // ---------------------------------------------------------
-            // BODY MACRO
+            // BODY TABLE (Memanjang rapat ke Footer)
             // ---------------------------------------------------------
-            body += "<table class='tg' width=\"100%\" style=\"table-layout:fixed; font-size:10px; margin-top:8px;\">";
+            body += "<table class='tg' width=\"100%\" style=\"table-layout:fixed; font-size:10px; margin-top:6px;\">";
             body += "<tbody>";
             body += "<tr><td style='width:8%;'></td><td style='width:37%;'></td><td style='width:12%;'></td><td style='width:11%;'></td><td style='width:15%;'></td><td style='width:17%;'></td></tr>";
 
@@ -416,152 +370,135 @@ define([
             body += "<td style='border: 1px solid #000000; border-left:none; font-weight:bold; align:center; padding: 6px 2px;'>Amount</td>";
             body += "</tr>";
 
-            //by kurnia
-            var allItemDetails = getAllItem()
-            var deliveryAmount = 0
-            //
+            var allItemDetails = getAllItem();
+            var deliveryAmount = 0;
+            var estimatedUsedHeightMm = 8; // Tinggi header tabel item
             var lineCount = soRec.getLineCount({ sublistId: 'item' });
+
             for (var i = 0; i < lineCount; i++) {
-                var itemId = soRec.getSublistValue({ sublistId: 'item', fieldId: 'item', line: i })
+                var itemId = soRec.getSublistValue({ sublistId: 'item', fieldId: 'item', line: i });
                 var itemName = soRec.getSublistText({ sublistId: 'item', fieldId: 'item', line: i }) || '';
                 var itemDesc = soRec.getSublistValue({ sublistId: 'item', fieldId: 'description', line: i }) || '';
 
-                var descriptionBlock = '';
-                //by kurnia
-                if (itemDesc) {
-                    descriptionBlock += escapeXmlSymbols(itemDesc)
-                } else {
-                    descriptionBlock += escapeXmlSymbols(itemName)
-                }
-                //
+                var rawDesc = itemDesc ? itemDesc : itemName;
+                var descriptionBlock = escapeXmlSymbols(rawDesc);
 
                 var qty = soRec.getSublistValue({ sublistId: 'item', fieldId: 'quantity', line: i }) || 0;
                 var unit = soRec.getSublistText({ sublistId: 'item', fieldId: 'units', line: i }) || '';
                 var rate = soRec.getSublistValue({ sublistId: 'item', fieldId: 'rate', line: i }) || 0;
                 var amount = soRec.getSublistValue({ sublistId: 'item', fieldId: 'amount', line: i }) || 0;
 
-                //by kurnia
-                if (allItemDetails[itemId].itemDelivery == true) {
-                    deliveryAmount += parseFloat(amount)
-                    //
+                if (allItemDetails[itemId] && allItemDetails[itemId].itemDelivery == true) {
+                    deliveryAmount += parseFloat(amount);
                 } else {
+                    var estTextLines = Math.max(1, Math.ceil(String(rawDesc).length / 45));
+                    estimatedUsedHeightMm += 3 + (estTextLines * 3.8);
+
                     body += "<tr style='height: 20px;'>";
                     body += "<td valign='top' style='border: 1px solid #000000; border-top:none; border-bottom:none; align:center; padding: 4px;'>" + (i + 1) + "</td>";
-                    body += "<td valign='top' style='border: 1px solid #000000; border-top:none; border-bottom:none; border-left:none; padding: 4px;'>" + descriptionBlock + "</td>";
+                    body += "<td valign='top' style='border: 1px solid #000000; border-top:none; border-bottom:none; border-left:none; padding: 4px;'>" + formatTextBreak(descriptionBlock) + "</td>";
                     body += "<td valign='top' style='border: 1px solid #000000; border-top:none; border-bottom:none; border-left:none; align:center; padding: 4px;'>" + formatNumber(qty) + "</td>";
                     body += "<td valign='top' style='border: 1px solid #000000; border-top:none; border-bottom:none; border-left:none; align:center; padding: 4px;'>" + escapeXmlSymbols(unit) + "</td>";
                     body += "<td valign='top' style='border: 1px solid #000000; border-top:none; border-bottom:none; border-left:none; align:center; padding: 4px;'>" + formatNumber(rate) + "</td>";
                     body += "<td valign='top' style='border: 1px solid #000000; border-top:none; border-bottom:none; border-left:none; align:center; padding: 4px;'>" + formatNumber(amount) + "</td>";
                     body += "</tr>";
 
-                    subTotal += parseFloat(amount)
+                    subTotal += parseFloat(amount);
                 }
             }
 
-            var baseFillerHeight = 100; //110 awal
-            var estimatedRowHeightInMm = 10;
-            var dynamicFillerHeight = baseFillerHeight - (lineCount * estimatedRowHeightInMm);
+            // Spacer / Filler Row agar tabel body memanjang sampai rapat ke footer
+            var baseFillerHeight = 162;
+            var dynamicFillerHeight = Math.max(4, Math.round(baseFillerHeight - estimatedUsedHeightMm));
 
-            if (dynamicFillerHeight < 0) {
-                dynamicFillerHeight = 0;
-            }
-
-            if (dynamicFillerHeight > 0) {
-                body += "<tr class='item-filler' style='height: " + dynamicFillerHeight + "mm;'>";
-                body += "<td style='border: 1px solid #000000; border-top:none;'></td>";
-                body += "<td style='border: 1px solid #000000; border-top:none; border-left:none;'></td>";
-                body += "<td style='border: 1px solid #000000; border-top:none; border-left:none;'></td>";
-                body += "<td style='border: 1px solid #000000; border-top:none; border-left:none;'></td>";
-                body += "<td style='border: 1px solid #000000; border-top:none; border-left:none;'></td>";
-                body += "<td style='border: 1px solid #000000; border-top:none; border-left:none;'></td>";
-                body += "</tr>";
-            }
-            body += "</tbody>";
-            body += "</table>";
-
-            // TOTALS TABLE
-            body += "<table class='tg' width=\"100%\" style=\"table-layout:fixed; font-size:10px; margin-top:4px;\">";
-            body += "<tbody>";
-            body += "<tr><td style='width:8%;'></td><td style='width:57%;'></td><td style='width:5%;'></td><td style='width:15%;'></td><td style='width:15%;'></td></tr>";
-
-            body += "<tr>";
-            body += "<td valign='top' style='padding-top: 5px;'>Say :</td>";
-            body += "<td valign='top' rowspan='2' style='border: 1px solid #000000; font-weight:bold; padding: 7px 10px;'>" + escapeXmlSymbols(words) + " " + escapeXmlSymbols(currency) + "</td>";
-            body += "<td></td>";
-            body += "<td valign='middle' style='border: 1px solid #000000; padding: 5px;'>Subtotal</td>";
-            body += "<td valign='middle' align='right' style='border: 1px solid #000000; border-left:none; padding: 5px;'>" + formatNumber(subTotal) + "</td>";
+            body += "<tr class='item-filler' style='height: " + dynamicFillerHeight + "mm;'>";
+            body += "<td style='border: 1px solid #000000; border-top:none;'></td>";
+            body += "<td style='border: 1px solid #000000; border-top:none; border-left:none;'></td>";
+            body += "<td style='border: 1px solid #000000; border-top:none; border-left:none;'></td>";
+            body += "<td style='border: 1px solid #000000; border-top:none; border-left:none;'></td>";
+            body += "<td style='border: 1px solid #000000; border-top:none; border-left:none;'></td>";
+            body += "<td style='border: 1px solid #000000; border-top:none; border-left:none;'></td>";
             body += "</tr>";
 
-            body += "<tr><td></td><td></td>";
-            body += "<td valign='middle' style='border: 1px solid #000000; border-top:none; padding: 5px;'>PPN</td>";
-            body += "<td valign='middle' align='right' style='border: 1px solid #000000; border-left:none; border-top:none; padding: 5px;'>" + formatNumber(taxTotal) + "</td></tr>";
-
-            body += "<tr><td></td><td rowspan='2'></td><td></td>";
-            body += "<td valign='middle' style='border: 1px solid #000000; border-top:none; padding: 5px;'>Delivery</td>";
-            body += "<td valign='middle' align='right' style='border: 1px solid #000000; border-left:none; border-top:none; padding: 5px;'>" + formatNumber(deliveryAmount) + "</td></tr>";
-
-            body += "<tr><td></td><td></td>";
-            body += "<td valign='middle' style='border: 1px solid #000000; border-top:none; font-weight:bold; padding: 5px;'>Total Invoice</td>";
-            body += "<td valign='middle' align='center' style='border: 1px solid #000000; border-left:none; border-top:none; font-weight:bold; padding: 5px;'>" + formatNumber(total) + "</td></tr>";
-
             body += "</tbody>";
             body += "</table>";
 
             // ---------------------------------------------------------
-            // FOOTER MACRO
+            // FOOTER MACRO (Say & Subtotal s/d Alamat Kantor & Page)
             // ---------------------------------------------------------
+
+            // 1. TOTALS TABLE (Say di dalam kotak border)
+            footer += "<table class='tg' width=\"100%\" style=\"table-layout:fixed; font-size:10px;\">";
+            footer += "<tbody>";
+            footer += "<tr><td style='width:65%;'></td><td style='width:5%;'></td><td style='width:15%;'></td><td style='width:15%;'></td></tr>";
+
+            footer += "<tr>";
+            footer += "<td valign='top' rowspan='2' style='border: 1px solid #000000; padding: 6px 8px;'><b>Say :</b> <span style='font-weight:bold;'>" + escapeXmlSymbols(words) + " " + escapeXmlSymbols(currency) + "</span></td>";
+            footer += "<td></td>";
+            footer += "<td valign='middle' style='border: 1px solid #000000; padding: 4px 5px;'>Subtotal</td>";
+            footer += "<td valign='middle' align='right' style='border: 1px solid #000000; border-left:none; padding: 4px 5px;'>" + formatNumber(subTotal) + "</td>";
+            footer += "</tr>";
+
+            footer += "<tr><td></td>";
+            footer += "<td valign='middle' style='border: 1px solid #000000; border-top:none; padding: 4px 5px;'>PPN</td>";
+            footer += "<td valign='middle' align='right' style='border: 1px solid #000000; border-left:none; border-top:none; padding: 4px 5px;'>" + formatNumber(taxTotal) + "</td></tr>";
+
+            footer += "<tr><td rowspan='2'></td><td></td>";
+            footer += "<td valign='middle' style='border: 1px solid #000000; border-top:none; padding: 4px 5px;'>Delivery</td>";
+            footer += "<td valign='middle' align='right' style='border: 1px solid #000000; border-left:none; border-top:none; padding: 4px 5px;'>" + formatNumber(deliveryAmount) + "</td></tr>";
+
+            footer += "<tr><td></td>";
+            footer += "<td valign='middle' style='border: 1px solid #000000; border-top:none; font-weight:bold; padding: 4px 5px;'>Total Invoice</td>";
+            footer += "<td valign='middle' align='center' style='border: 1px solid #000000; border-left:none; border-top:none; font-weight:bold; padding: 4px 5px;'>" + formatNumber(total) + "</td></tr>";
+
+            footer += "</tbody>";
+            footer += "</table>";
+
+            // 2. DESCRIPTION (di dalam kotak border) & AUTHORIZED BY
             var finalNotes = formatTextBreak(descriptionNotes);
 
             if (bankAccNo || bankName || bankAddress || bankSwift) {
                 finalNotes += '<br/><br/><b>Payment shall be remitted to below designated bank account:</b>';
-                finalNotes += '<table cellpadding="0" cellspacing="0" style="width:100%; font-size:10px; margin-top:3px; line-height: 11px;">';
-                if (bankAccNo) finalNotes += "<tr><td style='width:100px;'>Bank account number:</td><td>" + escapeXmlSymbols(bankAccNo) + "</td></tr>";
+                finalNotes += '<table cellpadding="0" cellspacing="0" style="width:100%; font-size:9.5px; margin-top:2px; line-height: 11px;">';
+                if (bankAccNo) finalNotes += "<tr><td style='width:105px;'>Bank account number:</td><td>" + escapeXmlSymbols(bankAccNo) + "</td></tr>";
                 if (bankName) finalNotes += "<tr><td>Bank name:</td><td>" + escapeXmlSymbols(bankName) + "</td></tr>";
                 if (bankAddress) finalNotes += "<tr><td valign='top'>Bank address:</td><td>" + formatTextBreak(bankAddress) + "</td></tr>";
                 if (bankSwift) finalNotes += "<tr><td>Swift code:</td><td>" + escapeXmlSymbols(bankSwift) + "</td></tr>";
                 finalNotes += "</table>";
             }
 
-            body += "<table class='tg' width=\"100%\" style=\"table-layout:fixed; font-size:8px; margin-top:30px;\">";
-            body += "<tbody>";
-            body += "<tr><td style='width:60%;'></td><td style='width:5%;'></td><td style='width:35%;'></td></tr>";
+            footer += "<table class='tg' width=\"100%\" style=\"table-layout:fixed; font-size:9.5px; margin-top:6px;\">";
+            footer += "<tbody>";
+            footer += "<tr><td style='width:65%;'></td><td style='width:5%;'></td><td style='width:30%;'></td></tr>";
 
-            body += "<tr>";
-            body += "<td valign='top' style='padding-top: 10px;'>";
-            body += "    <div style='border: 1px solid #000000; border-radius: 6px; padding: 5px 8px 8px 8px; width: 100%; min-height: 80px;'>";
-            body += "        <p style='margin-top: -13px; margin-left: 5px; margin-bottom: 0;'>";
-            body += "            <span style='background-color: #ffffff; padding: 0 5px; font-size: 10px;'>Description:</span>";
-            body += "        </p>";
-            body += "        <table width='100%' cellpadding='0' cellspacing='0' style='margin-top: 10px;'>";
-            body += "            <tr><td style='line-height: 11px; font-size: 10px;'>" + finalNotes + "</td></tr>";
-            body += "        </table>";
-            body += "    </div>";
-            body += "</td>";
-            body += "<td></td>";
+            footer += "<tr>";
+            footer += "<td valign='top' style='padding:0;'>";
+            footer += "    <table class='tg-round' width='100%' style='table-layout:fixed;'>";
+            footer += "        <tr>";
+            footer += "            <td valign='top' style='border: 1px solid #000000; border-radius: 6px; padding: 5px 8px; height: 76px; line-height: 11px; font-size: 9.5px;'>";
+            footer += "                <b>Description :</b><br/>" + finalNotes;
+            footer += "            </td>";
+            footer += "        </tr>";
+            footer += "    </table>";
+            footer += "</td>";
+            footer += "<td></td>";
 
-            // RENDER TANDA TANGAN
-            body += "<td valign='top' align='center'>";
-            body += "    <table width='100%' cellpadding='0' style='margin-left:70px;'>";
-            body += "        <tr><td align='center' style='font-size:10px; font-weight:bold; padding-top:4px;'>Authorized By,</td></tr>";
+            var authorizedBy = soRec.getText('custbody_pdt_authorized_by');
+            footer += "<td valign='top' align='center' style='padding:0;'>";
+            footer += "    <table width='100%' cellpadding='0' cellspacing='0'>";
+            footer += "        <tr><td align='center' style='font-size:10px; font-weight:bold; padding-top:2px;'>Authorized By,</td></tr>";
+            footer += "        <tr><td align='center' style='height:58px;'></td></tr>";
+            footer += "        <tr><td align='center' style='font-size:10px; font-weight:bold;'>" + escapeXmlSymbols(authorizedBy) + "</td></tr>";
+            footer += "    </table>";
+            footer += "</td>";
+            footer += "</tr>";
+            footer += "</tbody>";
+            footer += "</table>";
 
-            // if (ttdHtml) {
-            //     body += "        <tr><td align='center' style='height:95px; vertical-align:middle;'>" + ttdHtml + "</td></tr>";
-            // } else {
-            body += "        <tr><td align='center' style='height:95px;'></td></tr>";
-            // }
-
-            var authorizedBy = soRec.getText('custbody_pdt_authorized_by')
-            body += "        <tr><td align='center' style='font-size:10px; font-weight:bold;'>" + escapeXmlSymbols(authorizedBy) + "</td></tr>";
-            body += "    </table>";
-            body += "</td>";
-            body += "</tr>";
-            body += "</tbody>";
-            body += "</table>";
-
-            //by kurnia
+            // 3. COMPANY OFFICE ADDRESSES, PAGE NUMBER & PRINTED DATE
             const currentDate = new Date();
             var printedDateTime = '';
-            var printDateTime = soRec.getValue('custbody_abj_pdt_print_date_time')
+            var printDateTime = soRec.getValue('custbody_abj_pdt_print_date_time');
             var currentUser = runtime.getCurrentUser();
             var currentUserRole = search.lookupFields({
                 type: search.Type.ROLE,
@@ -573,29 +510,23 @@ define([
                     value: currentDate,
                     type: format.Type.DATETIME
                 });
-                printedDateTime = 'Printed By ' + escapeXmlSymbols(currentUserRole) + ' ' + userDateTime
+                printedDateTime = 'Printed By ' + escapeXmlSymbols(currentUserRole) + ' ' + userDateTime;
             }
 
-            var representativeOffice = soRec.getValue('custbody_pdt_representative_office')
-            // footer += "<div style=\"align:right; font-size:8px; font-family: Helvetica;\">Page <pagenumber/> of <totalpages/></div>";
-            // footer += "<div style='font-size:7px; align:right; font-style:italic;'><p>" + printedDateTime + "</p></div>"
-            footer += "<table width='100%' cellpadding='0' cellspacing='0' style='font-family:Helvetica; font-size:7px;'>";
+            var representativeOffice = soRec.getValue('custbody_pdt_representative_office');
+            footer += "<table width='100%' cellpadding='0' cellspacing='0' style='font-family:Helvetica; font-size:7px; margin-top:6px;'>";
             footer += "<tr>";
-            footer += "<td width='60%' valign='bottom'>";
-            footer += "  <table width='100%' cellpadding='7' cellspacing='0' style='padding-right:10mm;'><tr>";
-            footer += "    <td width='50%' valign='top'><b style='color: #3650A1;'>Head Office & Factory:</b><br/>" + formatTextBreak(companyAddress) + "<br/>" + formatTextBreak(companyWebsite) + "</td>";
-            footer += "    <td width='50%' valign='top'><b style='color: #3650A1;'>Group Head Office:</b><br/>" + formatTextBreak(representativeOffice) + "</td>";
+            footer += "<td width='65%' valign='bottom'>";
+            footer += "  <table width='100%' cellpadding='0' cellspacing='0'><tr>";
+            footer += "    <td width='50%' valign='top' style='padding-right:6px;'><b style='color: #3650A1;'>Head Office &amp; Factory:</b><br/>" + formatTextBreak(companyAddress) + "<br/>" + formatTextBreak(companyWebsite) + "</td>";
             footer += "  </tr></table>";
             footer += "</td>";
-            footer += "<td width='40%' align='right' valign='bottom'>";
+            footer += "<td width='35%' align='right' valign='bottom'>";
             footer += "  <div>Page <pagenumber/> of <totalpages/></div>";
+            footer += "  <div style='font-size:7px; font-style:italic; margin-top:2px;'>" + printedDateTime + "</div>";
             footer += "</td>";
             footer += "</tr>";
-            footer += "<tr>";
-            footer += " <td colspan='2' style='align:right;'><p style='font-size:7px; font-style:italic; padding-right:4mm;'>" + printedDateTime + "</p></td>";
-            footer += "</tr>"
             footer += "</table>";
-            //
 
             // =========================================================
             // ASSEMBLE XML & PDF
@@ -605,16 +536,13 @@ define([
             xml += "<head>";
             xml += style;
             xml += "<macrolist>";
-            xml += "<macro id=\"nlheader\">";
-            xml += header;
-            xml += "</macro>";
             xml += "<macro id=\"nlfooter\">";
             xml += footer;
             xml += "</macro>";
             xml += "</macrolist>";
             xml += "</head>";
 
-            xml += "<body font-size='10' size='A4' style='font-family: Helvetica,sans-serif;' footer='nlfooter' footer-height='" + footerHeight + "' padding='5mm 10mm 5mm 10mm'>";
+            xml += "<body font-size='10' size='A4' style='font-family: Helvetica,sans-serif;' footer='nlfooter' footer-height='" + footerHeight + "' padding='4mm 10mm 2mm 10mm'>";
             xml += body;
             xml += "\n</body>\n</pdf>";
 

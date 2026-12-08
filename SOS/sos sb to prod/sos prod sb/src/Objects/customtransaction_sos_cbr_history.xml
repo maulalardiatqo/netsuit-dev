@@ -1,0 +1,32 @@
+<customtransactiontype scriptid="customtransaction_sos_cbr_history">
+  <aidescription></aidescription>
+  <cancloseorder>F</cancloseorder>
+  <isposting>F</isposting>
+  <isvoidable>F</isvoidable>
+  <name>SOS - Bank Reconcilation</name>
+  <showstatus>F</showstatus>
+  <transactionstyle>HEADER_ONLY</transactionstyle>
+  <segments>
+    <classposition>NONE</classposition>
+    <departmentposition>NONE</departmentposition>
+    <locationposition>NONE</locationposition>
+  </segments>
+  <permissions>
+    <permission>
+      <permittedlevel>FULL</permittedlevel>
+      <permittedrole>ADMINISTRATOR</permittedrole>
+    </permission>
+    <permission>
+      <permittedlevel>VIEW</permittedlevel>
+      <permittedrole>[scriptid=customrole1189]</permittedrole>
+    </permission>
+    <permission>
+      <permittedlevel>FULL</permittedlevel>
+      <permittedrole>[scriptid=customrole_sos_finance_accounting_manage]</permittedrole>
+    </permission>
+    <permission>
+      <permittedlevel>EDIT</permittedlevel>
+      <permittedrole>[scriptid=customrole_sos_finance_staff]</permittedrole>
+    </permission>
+  </permissions>
+</customtransactiontype>
